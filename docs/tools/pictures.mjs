@@ -2,7 +2,7 @@
 // projects, is drawn as a web page, and photographed by a headless Chrome into docs/<scene>.png.
 //
 //   node docs/tools/pictures.mjs                  all of them
-//   node docs/tools/pictures.mjs gitea mod-updates   only these
+//   node docs/tools/pictures.mjs gitea ujell-mod-updates   only these
 //
 // Needs Node 24 or newer, a Herdr that has been started once (for its icons), a network connection
 // (the Geist font comes from Google Fonts), and Chrome or Chromium: its path in CHROME, or the one
@@ -157,7 +157,7 @@ async function sidebar(past) {
   H.agents.push({ address: "build-box/t1", pane: "p-s5-0", tab: "s5-0", tab_name: "Claude Code", space: "s5", space_name: "release-bot", status: "working", since: NOW - 22 * MIN, title: "Draft the release notes", program: CLAUDE, app: "claude-code" });
   H.terminals.push({ address: "k1", parent: "t-s1-0", state: "live", name: "Benchmark the index", program: CLAUDE, status: "working" }, { address: "k2", parent: "t-s1-0", state: "live", name: "Read the query logs", program: CLAUDE, status: "done" });
   H.terminals.push({ address: "build-box/t1", state: "live", program: CLAUDE, status: "working", labels: { "claude.task.5e55.a1": JSON.stringify({ kind: "subagent", title: "Collect the merged changes" }) } });
-  const v = await start("spaces-agents");
+  const v = await start("spaces-extended");
   const git = (folder, branch, ahead = 0, behind = 0, on = null) => { v.git[JSON.stringify([on, `/home/alice/${folder}`])] = { name: folder, branch, ahead, behind, repo: folder, linked: false }; };
   git("storefront", "faster-search", 2); git("billing-api", "main", 0, 1); git("handbook", "main"); git("weather-app", "main"); git("release-bot", "main", 0, 0, "build-box");
   const session = { id: "ses1", title: "Dark mode for the checkout", model: { providerID: "openai", id: "gpt-6.1-sol" }, location: { directory: "/home/alice/storefront" } };
@@ -173,7 +173,7 @@ async function sidebar(past) {
 }
 
 const SCENES = {
-  async "spaces-agents"() {
+  async "spaces-extended"() {
     await startCore();
     return page(frame(await sidebar(true), 372, 642), 372, 642);
   },
@@ -215,15 +215,15 @@ const SCENES = {
       + l("Do you want to proceed?") + l("❯ 1. Yes", T.accent) + l("  2. Yes, and don't ask again for this command", T.muted) + l("  3. No, and say what to do instead", T.muted);
     return page(frame(`<div style="height:61px">${v.render(cx).html()}</div><pre style="margin:0;padding:14px 18px;border-top:1px solid ${T.border};font:13px/1.45 'Geist Mono'">${terminal}</pre>`, 860, 262), 860, 262);
   },
-  async "tab-shortcuts"() {
+  async "tabs-extended"() {
     world();
     H.spaces[0].tabs.splice(1, 1);
     H.shared["workspace.panels"] = ["files", "changes"];
     H.known = [{ ...CLAUDE, installed: true, run: ["claude"] }, { ...OPENCODE, installed: true, run: ["opencode"] }, { ...CODEX, installed: true, run: ["codex"] }];
-    const v = await start("tab-shortcuts");
+    const v = await start("tabs-extended");
     return page(frame(v.render(cx).html(), 1080, 44), 1080, 44);
   },
-  async "files-git"() {
+  async "files-extended"() {
     const root = "/home/alice/shop";
     H.spaces = [{ id: "s1", name: "shop", folder: root, active: true }];
     H.herdr.settings = () => ({ zoom: 1, font_size: 12, font_family: "Geist Mono" });
@@ -244,7 +244,7 @@ const SCENES = {
     };
     H.files[`${root}/storefront/docs/search.md`] = "# How search works\n\nEvery product name goes into an **index** when the shop starts, so a search never reads the whole catalogue.\n\n## Order\n\n- Exact names first\n- Then names that start with the text\n- Then everything else, see [`src/search.js`](../src/search.js)\n\n## Try it\n\n```sh\nnpm run search -- \"red shoes\"\n```\n";
     H.files[`${root}/storefront/src/search.js`] = "x";
-    const v = await start("files-git");
+    const v = await start("files-extended");
     v.folders = new Set(["storefront", "storefront/src", "storefront/docs"]);
     v.refresh(cx);
     await wait();
@@ -281,13 +281,13 @@ const SCENES = {
     v.syncInputs();
     return page(frame(v.render(cx).html(), 1040, 640), 1040, 640);
   },
-  ...Object.fromEntries([["mod-settings", "welcome"], ["mod-settings-office", "office-rooms"]].map(([name, tab]) => [name, async () => {
+  ...Object.fromEntries([["ujell-mod-settings", "welcome"], ["ujell-mod-settings-office", "office-hours"]].map(([name, tab]) => [name, async () => {
     const block = (mod, props) => ({ id: mod, type: "block", content: { mod, ...(props ? { props } : {}) } });
-    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tab-shortcuts"), block("files-git"), block("spaces-agents"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("gitea"), block("mod-updates", { repo: "~/herdr-addons" }),
-      block("office-rooms", { location: { lat: 48.1, lon: 11.6 }, ...(tab === "welcome" ? {} : { decorationsOff: ["carnival"], decorationsShow: "halloween" }) })] }), "/app/keys.json": "{}", "/app/installed.json": "{}" };
-    for (const m of ["mod-settings", "spaces-agents", "where-was-i", "quick-answer", "tab-shortcuts", "files-git", "office-rooms", "gitea", "mod-updates", "remote-clients", "opencode-config", "ujell-core"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
-    for (const f of ["assets.js", "calendar.js"]) H.files[`/app/mods/office-rooms/${f}`] = readFileSync(join(REPO, "office-rooms", f), "utf8");
-    const v = await start("mod-settings", { page: tab });
+    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tabs-extended"), block("files-extended"), block("spaces-extended"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("gitea"), block("ujell-mod-updates", { repo: "~/herdr-addons" }),
+      block("office-hours", { location: { lat: 48.1, lon: 11.6 }, ...(tab === "welcome" ? {} : { decorationsOff: ["carnival"], decorationsShow: "halloween" }) })] }), "/app/keys.json": "{}", "/app/installed.json": "{}" };
+    for (const m of ["ujell-mod-settings", "spaces-extended", "where-was-i", "quick-answer", "tabs-extended", "files-extended", "office-hours", "gitea", "ujell-mod-updates", "remote-clients", "opencode-config", "ujell-core"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
+    for (const f of ["assets.js", "calendar.js"]) H.files[`/app/mods/office-hours/${f}`] = readFileSync(join(REPO, "office-hours", f), "utf8");
+    const v = await start("ujell-mod-settings", { page: tab });
     // The office's tab scrolled down to its festive days.
     const html = v.render(cx).html().replace("padding-inline:28px", `margin-top:${tab === "welcome" ? 0 : -714}px;padding-inline:28px`);
     return page(frame(html, 900, 640), 900, 640);
@@ -300,17 +300,17 @@ const SCENES = {
     const { describe } = await load("remote-clients/scan.js");
     return page(`<div style="display:flex;align-items:center;gap:12px;height:52px">${frame(v.render(cx).html(), 150, 34)}${tip(describe(v.found, H.props.names, Date.now()))}</div>`, 480, 52);
   },
-  async "mod-updates"() {
-    const v = await start("mod-updates");
-    const { announce } = await load("mod-updates/check.js");
-    v.note = announce({ mods: ["office-rooms", "quick-answer"], behind: 1, subjects: ["office-rooms: seasons and festive days"], ref: "origin/main" });
+  async "ujell-mod-updates"() {
+    const v = await start("ujell-mod-updates");
+    const { announce } = await load("ujell-mod-updates/check.js");
+    v.note = announce({ mods: ["office-hours", "quick-answer"], behind: 1, subjects: ["office-hours: seasons and festive days"], ref: "origin/main" });
     return page(`<div style="display:flex;align-items:center;gap:12px;height:64px">${frame(v.render(cx).html(), 150, 34, "flex:none;white-space:nowrap")}${tip(v.note.tip)}</div>`, 600, 64);
   },
 };
 SCENES["office-errors"] = async () => {
   const who = [["d1", "done", "openai/gpt-6.3-astra", "limit"], ["d1", "done", "deepseek/deepseek-v4", "error"], ["d2", "done", "qwen/qwen-3.8", "error"], ["d2", "idle", "google/gemma", "error"]];
-  H.shared = { "office-rooms.waste": { n: 0, closed: [] }, "office-rooms.born": 1 };
-  const v = await start("office-rooms", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee", "sofa"], spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
+  H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+  const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee", "sofa"], spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
     agents: who.map(([space, status, model, error]) => ({ space, status, model, error, age: 20, app: "opencode" })) } });
   v.size = { width: 760, height: 160 };
   v.render(cx);
@@ -318,17 +318,17 @@ SCENES["office-errors"] = async () => {
   return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
 };
 for (const [name, w, props, demo = {}] of [
-  ["office-rooms", 1500, { sky: "day" }],
-  ["office-rooms-night", 1500, { sky: "night", decorationsShow: "summer" }],
+  ["office-hours", 1500, { sky: "day" }],
+  ["office-hours-night", 1500, { sky: "night", decorationsShow: "summer" }],
   ["office-halloween", 1500, { decorationsShow: "halloween", sky: "night" }],
   ["office-christmas", 1500, { decorationsShow: "christmas", sky: "dusk", weather: "snow" }],
   ["office-cherry-blossom", 1500, { decorationsShow: "cherry-blossom", sky: "dusk" }],
   ["office-midsummer", 1500, { decorationsShow: "midsummer", sky: "day" }],
 ]) SCENES[name] = async () => {
   const who = [["d1", "working", "claude", 90], ["d1", "done", "openai/gpt-6.1-sol", 200], ["d2", "blocked", "claude", 45], ["d2", "working", "deepseek/deepseek-v4", 320], ["d1", "idle", "google/gemma", 30], ["d2", "idle", "claude", 30]];
-  H.shared = { "office-rooms.waste": { n: 4, closed: [] }, "office-rooms.born": 1 };
-  const off = name === "office-rooms" ? { decorationsShow: "spring" } : {};
-  const v = await start("office-rooms", { ...off, ...props, demo: { only: true, order: ["sofa", "coffee", "games"],
+  H.shared = { "office-hours.waste": { n: 4, closed: [] }, "office-hours.born": 1 };
+  const off = name === "office-hours" ? { decorationsShow: "spring" } : {};
+  const v = await start("office-hours", { ...off, ...props, demo: { only: true, order: ["sofa", "coffee", "games"],
     spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }, { id: "f1", name: "a" }, { id: "f2", name: "b" }],
     agents: who.map(([space, status, model, age], i) => ({ space, status, model, age, app: model === "claude" ? "claude-code" : "opencode", git: ["clean", "changes", "ahead"][i % 3], ...(i === 3 ? { subagents: 1 } : {}) })),
     terminals: [{ space: "d2", name: "npm", running: true }], ...demo } });

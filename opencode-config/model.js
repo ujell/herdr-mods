@@ -1,4 +1,4 @@
-// model.js: the OpenCode Config mod's logic — JSONC parsing and writing, path
+// model.js: the OpenCode config mod's logic — JSONC parsing and writing, path
 // helpers, backups. No Herdr calls in here, so node can test it directly:
 //
 //   node --test test/

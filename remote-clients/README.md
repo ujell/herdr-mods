@@ -27,7 +27,7 @@ needs nothing on the connecting computer.
   Herdr, so the tooltip lists the open connections instead.
 
 What it finds is also in the shared `remote.clients` key, for other mods (the
-[office-rooms](../office-rooms/README.md) camera reads it): `{ count, unknown,
+[office-hours](../office-hours/README.md) camera reads it): `{ count, unknown,
 tip }`, where `tip` is the tooltip's text (or the error, when `unknown`). The
 first look after the mod starts always writes it.
 

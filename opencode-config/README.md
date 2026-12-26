@@ -1,4 +1,4 @@
-# OpenCode Config — Herdr mod
+# OpenCode config — Herdr mod
 
 A Herdr dialog for editing OpenCode V2 providers, models, permissions, and
 agents. It runs directly in Herdr; there is no build step or npm installation.
@@ -34,7 +34,7 @@ mkdir -p "$mods" &&
 }
 ```
 
-Herdr normally reloads mod files automatically. Open **OpenCode Config** from the
+Herdr normally reloads mod files automatically. Open **OpenCode config** from the
 command palette (group: Config).
 
 ### Keyboard shortcuts

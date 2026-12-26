@@ -2,7 +2,7 @@
 
 ## What this is
 
-A Herdr IDE mod: the "OpenCode Config" dialog. Herdr is a native IDE built on
+A Herdr IDE mod: the "OpenCode config" dialog. Herdr is a native IDE built on
 GPUI (Rust) with a JavaScript runtime (gpui-shell); this mod is one dialog that
 edits the OpenCode CLI's config:
 

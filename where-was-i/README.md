@@ -105,7 +105,7 @@ mkdir -p "$mods" &&
 
 ## Setup
 
-Turn it on in [ujell's mod set](../mod-settings/README.md), or add a block to a
+Turn it on in [ujell mod settings](../ujell-mod-settings/README.md), or add a block to a
 custom layout, after the Spaces block in its column:
 
 ```json

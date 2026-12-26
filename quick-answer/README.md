@@ -58,7 +58,7 @@ mkdir -p "$mods" &&
 
 ## Setup
 
-Turn it on in [ujell's mod set](../mod-settings/README.md), or add a block to a
+Turn it on in [ujell mod settings](../ujell-mod-settings/README.md), or add a block to a
 column of a custom layout, under the terminals. Keep the id `quick-answer`: the
 mod finds its block by it, to make it as high as its lines. Don't set
 `"hidden": true`: Herdr doesn't start a mod whose block is hidden.

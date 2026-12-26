@@ -343,7 +343,7 @@ export default class WhereWasI extends View {
       .child(this.icon(t, folded ? "chevron-right" : "chevron-down", 11)));
     if (folded) return root;
     return root.child(v_flex().id("wwi-list").flex_1().min_h(0).px(8).pb(12).overflow_y_scroll()
-      .when(!shown.length, (el) => el.child(note(missing ? "This list needs the ujell core mod. Install it, and turn it on in ujell's mod set." : !this.loaded ? "Looking…" : away.length ? "Nothing left: all put away." : props()?.days === FOREVER ? "Nothing yet." : `Nothing in the last ${props()?.days ?? DAYS} days.`)))
+      .when(!shown.length, (el) => el.child(note(missing ? "This list needs the ujell core mod. Install it, and turn it on in ujell mod settings." : !this.loaded ? "Looking…" : away.length ? "Nothing left: all put away." : props()?.days === FOREVER ? "Nothing yet." : `Nothing in the last ${props()?.days ?? DAYS} days.`)))
       .children(this.list(t, shown, now))
       .when(away.length > 0, (el) => el.child(div().id("wwi-away").mt(6).px(8).py(4).flex_none().rounded(8).text_size(11.5).text_color(t.dim)
         .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.showAway = !this.showAway; cx.notify(); })

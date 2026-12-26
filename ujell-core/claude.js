@@ -1,5 +1,5 @@
 // What a Claude Code agent has running besides its own turn: subagents, background commands and the
-// like. The hook of the spaces-agents mod (claude-hook.mjs) puts them on its terminal as labels.
+// like. The hook of the spaces-extended mod (claude-hook.mjs) puts them on its terminal as labels.
 // No imports from "herdr" here: test/ runs this file with node.
 
 const PREFIX = "claude.task.";

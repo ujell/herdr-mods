@@ -11,14 +11,14 @@
 - Herdr lets no mod import another mod's files. What several mods need goes into
   [`ujell-core`](ujell-core/README.md), which offers it as `globalThis.ujellCore`.
   A mod that is nothing without the core says so in its panel and README, and is in
-  `NEEDS_CORE` in `mod-settings/model.js`; any other keeps working without it, and is
+  `NEEDS_CORE` in `ujell-mod-settings/model.js`; any other keeps working without it, and is
   in `USES_CORE`. Test both ways: `herdr-app check` runs a mod without the core.
 - When a feature needs something beyond copying the mod (a hook or setting in
   another program, a command on the PATH, a minimum version), say so in a "What
   is needed" table at the top of the README's Install section: what for, what to
   do, on which machines, and what is missing without it. When installing a mod
   for a user, go through that table and tell them what is still to do. Example:
-  `spaces-agents` shows Claude Code's subagents only with its five hooks in
+  `spaces-extended` shows Claude Code's subagents only with its five hooks in
   `~/.claude/settings.json` (see its README). Change another program's settings
   only with the user's agreement, and keep what is already there.
 - Keep the READMEs current with every change a user can see:
@@ -32,7 +32,7 @@
     when its looks change, add a scene for a new mod, and look at the result.
     Never use a capture of a real window: it shows private projects and hosts.
     Give each picture a text description.
-- Include every new mod in the settings panel, [`mod-settings`](mod-settings/README.md):
+- Include every new mod in the settings panel, [`ujell-mod-settings`](ujell-mod-settings/README.md):
   its entry on the welcome page (`MODS`), where its block goes in a layout
   (`BLOCKS` and `addMod`), what it still needs from the user (`statusOf`), a tab
   for its settings, and its shortcuts. Do the same when an existing mod gains,

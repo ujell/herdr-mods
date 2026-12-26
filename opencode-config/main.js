@@ -1,4 +1,4 @@
-// OpenCode Config edits the user config and Markdown agent files.
+// OpenCode config edits the user config and Markdown agent files.
 //
 // The mcp block is shown read-only, and every save takes whatever is on disk
 // for top-level keys this mod does not manage. Agents also live in their
@@ -1338,7 +1338,7 @@ export default class OpenCodeConfig extends View {
       .gap(2)
       .border_r(1)
       .border_color(t.border)
-      .child(div().px(10).pt(6).pb(12).text_size(16).font_semibold().text_color(t.foreground).child("OpenCode Config"))
+      .child(div().px(10).pt(6).pb(12).text_size(16).font_semibold().text_color(t.foreground).child("OpenCode config"))
       .child(
         div()
           .id("occ-nav")

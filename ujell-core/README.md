@@ -10,15 +10,15 @@ It shows nothing itself. While it runs, it
 - asks OpenCode what its agents do: their subagents, model, tokens, shell
   commands, and how their last turn ended;
 - reads what Claude Code has running from the labels its
-  [hook](../spaces-agents/README.md#claude-codes-subagents) puts on Claude's terminal;
+  [hook](../spaces-extended/README.md#claude-codes-subagents) puts on Claude's terminal;
 - finds past Claude Code and OpenCode conversations;
 - reads the git state of a folder.
 
 | Mod | Without the core |
 |---|---|
 | [Where was I?](../where-was-i/README.md) | **Doesn't work:** it only says that it needs the core. |
-| [Spaces with their agents](../spaces-agents/README.md) | Spaces, agents and sub-agent terminals. No OpenCode subagents or models, nothing of what Claude Code has running, no past conversations. |
-| [Office rooms](../office-rooms/README.md) | Rooms, desks and everyone in them. No git lamps, no screens for subagents, no racks for Claude Code's commands, no OpenCode models or errors; desks get messy by time only. |
+| [Spaces extended](../spaces-extended/README.md) | Spaces, agents and sub-agent terminals. No OpenCode subagents or models, nothing of what Claude Code has running, no past conversations. |
+| [Office hours](../office-hours/README.md) | Rooms, desks and everyone in them. No git lamps, no screens for subagents, no racks for Claude Code's commands, no OpenCode models or errors; desks get messy by time only. |
 | [Quick answer](../quick-answer/README.md) | A tab opened on an OpenCode subagent gets a line of its own beside its main agent's. |
 
 The other mods don't use it.
@@ -76,7 +76,7 @@ What is needed:
 |---|---|
 | The core | Herdr 0.1.21 or newer, and [a layout it is in](#setup): Herdr runs a mod only then |
 | OpenCode's agents | OpenCode V2; nothing to set up |
-| What Claude Code has running | [Five hooks in Claude's settings](../spaces-agents/README.md#claude-codes-subagents), on each machine Claude runs on |
+| What Claude Code has running | [Five hooks in Claude's settings](../spaces-extended/README.md#claude-codes-subagents), on each machine Claude runs on |
 | Git | `git` on the PATH of the machine the folder is on |
 
 Only the first row is a must. From the root of the checkout, run the commands for
@@ -107,11 +107,11 @@ mkdir -p "$mods" &&
 ```
 
 **Updating from before the core:** install it together with the new versions of the
-mods above, and turn it on. The old `spaces-agents` did its work.
+mods above, and turn it on. The old Spaces mod, then called `spaces-agents`, did its work.
 
 ## Setup
 
-[ujell's mod set](../mod-settings/README.md) puts it into the layout when you turn
+[ujell mod settings](../ujell-mod-settings/README.md) puts it into the layout when you turn
 on a mod that uses it, or on its own tab. By hand, add a block where it is always
 shown, for example at the end of the tab bar's row. It is one pixel wide; don't hide it.
 
