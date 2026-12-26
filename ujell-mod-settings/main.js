@@ -266,7 +266,7 @@ export default class ModSettings extends View {
     this.field("lat", "48.1", place, prop("office-hours", (p) => p.location?.lat));
     this.field("lon", "11.6", place, prop("office-hours", (p) => p.location?.lon));
     this.field("model", "part of a model's name", (_t, cx) => this.addOutfit(cx));
-    this.field("repo", "~/code/herdr-addons", (text, cx) => this.saveRepo(text, cx), prop("ujell-mod-updates", (p) => p.repo));
+    this.field("repo", "~/code/herdr-mods", (text, cx) => this.saveRepo(text, cx), prop("ujell-mod-updates", (p) => p.repo));
     this.field("address", "192.0.2.10", (_t, cx) => this.addName(cx));
     this.field("name", "laptop", (_t, cx) => this.addName(cx));
     for (const s of SHORTCUTS) {

@@ -73,7 +73,7 @@ Herdr doesn't start a mod whose block is hidden.
 {
   "id": "ujell-mod-updates",
   "type": "block",
-  "content": { "mod": "ujell-mod-updates", "props": { "repo": "~/code/herdr-addons" } },
+  "content": { "mod": "ujell-mod-updates", "props": { "repo": "~/code/herdr-mods" } },
   "size": { "px": 1 }
 }
 ```

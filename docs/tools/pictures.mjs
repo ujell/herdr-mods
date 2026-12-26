@@ -283,7 +283,7 @@ const SCENES = {
   },
   ...Object.fromEntries([["ujell-mod-settings", "welcome"], ["ujell-mod-settings-office", "office-hours"]].map(([name, tab]) => [name, async () => {
     const block = (mod, props) => ({ id: mod, type: "block", content: { mod, ...(props ? { props } : {}) } });
-    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tabs-extended"), block("files-extended"), block("spaces-extended"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("gitea"), block("ujell-mod-updates", { repo: "~/herdr-addons" }),
+    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tabs-extended"), block("files-extended"), block("spaces-extended"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("gitea"), block("ujell-mod-updates", { repo: "~/herdr-mods" }),
       block("office-hours", { location: { lat: 48.1, lon: 11.6 }, ...(tab === "welcome" ? {} : { decorationsOff: ["carnival"], decorationsShow: "halloween" }) })] }), "/app/keys.json": "{}", "/app/installed.json": "{}" };
     for (const m of ["ujell-mod-settings", "spaces-extended", "where-was-i", "quick-answer", "tabs-extended", "files-extended", "office-hours", "gitea", "ujell-mod-updates", "remote-clients", "opencode-config", "ujell-core"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
     for (const f of ["assets.js", "calendar.js"]) H.files[`/app/mods/office-hours/${f}`] = readFileSync(join(REPO, "office-hours", f), "utf8");
