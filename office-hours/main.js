@@ -1591,14 +1591,16 @@ export default class OfficeRooms extends View {
           back.push(this.img("star", g0 + 4 + (st % (gardenW - 40)), skyTop + ((st >>> 8) % 14)));
         }
       }
-      // Clouds drift across, and back.
+      // Clouds drift across, and back: about 2 u a second however wide the garden is
+      // (it's widest at night, with few rooms open), slower on a short way.
       if (weather !== "clear" && weather !== "fog") {
         const cloud = weather === "clouds" && dark < 0.75 ? "cloud" : "cloud-dark";
         const [cw, ch] = SIZE[cloud];
         for (let k = 0; k < Math.max(1, Math.floor(gardenW / 70)); k++) {
+          const from = (k * 53) % Math.max(1, gardenW - cw), to = Math.max(0, gardenW - cw - (k * 37) % 30);
           back.push(this.box(g0, skyTop + (k % 2) * 6, gardenW, ch).overflow_hidden().child(
             image(this.pic(cloud)).absolute().top(0).w(cw * S).h(ch * S)
-              .loop("left", { from: ((k * 53) % Math.max(1, gardenW - cw)) * S, to: Math.max(0, gardenW - cw - (k * 37) % 30) * S, period: 40000 + k * 13000 })));
+              .loop("left", { from: from * S, to: to * S, period: Math.max(40000 + k * 13000, Math.abs(to - from) * 1000) })));
         }
       }
       back.push(this.box(g0, WALL_H - 2, gardenW, ROOM_FLOOR - WALL_H + 2).bg(mix(deco.grass, deco.snow ? "#9aa8c8" : "#3d5a44", dark)));
