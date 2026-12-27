@@ -317,6 +317,16 @@ SCENES["office-errors"] = async () => {
   v.troubles.of["demo/1"].start = null; // Caught as it blows up; the others are over it.
   return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
 };
+// One agent per stage of a quota running out. The addresses are picked for what they do at this tick.
+SCENES["office-quota"] = async () => {
+  const who = [["demo/0", "claude", 90], ["demo/19", "openai/gpt-6.1-sol", 64], ["demo/28", "claude", 41], ["demo/33", "google/gemma", 19], ["demo/41", "qwen/qwen-3.8", 8], ["demo/51", "claude", 0]];
+  H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+  const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee"], spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
+    agents: who.map(([address, model, quota], i) => ({ address, space: i < 3 ? "d1" : "d2", status: "working", model, quota, age: 20, app: model === "claude" ? "claude-code" : "opencode" })) } });
+  v.size = { width: 760, height: 160 };
+  v.ticks = 6;
+  return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
+};
 for (const [name, w, props, demo = {}] of [
   ["office-hours", 1500, { sky: "day" }],
   ["office-hours-night", 1500, { sky: "night", decorationsShow: "summer" }],

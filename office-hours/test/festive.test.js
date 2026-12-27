@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { existsSync } from "node:fs";
-import { FESTIVE_LIVE, HATS_FIT, OUTFITS, PEOPLE_PER_OUTFIT, SCALES, SIZE, STRIPS } from "../assets.js";
+import { HATS_FIT, OUTFITS, PEOPLE_PER_OUTFIT, SCALES, SIZE, STRIPS } from "../assets.js";
 import { OCCASIONS, day, decorations, lookAt } from "../calendar.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "../festive.js";
+import { fileOf } from "../frames.js";
 
 const today = day(2026, 12, 23);
 const at = (y, m, d, opts) => decorations(day(y, m, d), opts);
@@ -25,7 +26,7 @@ test("every picture of every day exists, in any light and weather", () => {
     for (const n of names) { assert.ok(SIZE[n], `${d.id} ${n}`); seen.add(n); }
   }
   for (const n of seen) for (const k of SCALES) {
-    const file = new URL(`../assets/${n}@${k}x.${FESTIVE_LIVE.includes(n) || n === "rabbit" ? "webp" : "png"}`, import.meta.url);
+    const file = new URL(`../assets/${fileOf(n)}@${k}x.png`, import.meta.url);
     assert.ok(existsSync(file), file.pathname);
   }
   // And none is drawn for nothing (the rest are named in main.js).

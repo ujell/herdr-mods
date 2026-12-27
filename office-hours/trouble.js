@@ -22,6 +22,7 @@ export class Troubles {
   }
 
   // `found`: address -> { since, error }, from the ujell-core mod (undefined: it isn't there).
+  // An agent's own `error` comes first: null when it's known to have none.
   // `place(a)`: "desk", "coming" (on the way there) or null. Gives how long until
   // something changes by itself, in ms (null: nothing will).
   look(list, found, place, now) {
@@ -37,7 +38,7 @@ export class Troubles {
         this.busy[k] = true;
         continue;
       }
-      const f = a.error ? { since: a.since ?? null, error: a.error } : found?.[k];
+      const f = a.error !== undefined ? { since: a.since ?? null, error: a.error } : found?.[k];
       if (f && f.since === (a.since ?? null)) {
         delete this.busy[k];
         delete this.held[k];

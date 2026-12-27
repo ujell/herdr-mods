@@ -2,10 +2,13 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, removeMod, setProps, statusOf,
+  MOVE_MS, addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, readMoves,
+  removeMod, setProps, statusOf,
   switchOff, turnOn, withFilesButton, withToken,
 } from "../model.js";
+import { ANIMS, SIZE } from "../../office-hours/assets.js";
 import { EXTRAS, OCCASIONS } from "../../office-hours/calendar.js";
+import { frameAt, partOf, TICK_MS } from "../../office-hours/frames.js";
 
 const layout = () => ({
   id: "root", type: "row", children: [
@@ -239,6 +242,25 @@ test("finds the festive days in the office's calendar", () => {
   assert.deepEqual(readDecorations(text), { days: OCCASIONS, extras: EXTRAS });
   for (const old of [null, "", "export const OCCASIONS = [[broken];", "export const OCCASIONS = [1, [\"a\"]];"]) {
     assert.deepEqual(readDecorations(old), { days: [], extras: [] }, String(old));
+  }
+});
+
+test("moves the office's people as the office does", () => {
+  const text = readFileSync(new URL("../../office-hours/assets.js", import.meta.url), "utf8");
+  const moves = readMoves(text);
+  assert.equal(MOVE_MS, TICK_MS);
+  for (const pose of ["cheer", "idle"]) {
+    const name = `c-claude-0-${pose}`;
+    assert.deepEqual(SIZE[name], [26, 28]);
+    for (let i = 0; i < 20; i++) {
+      const { sheet, ...at } = partAt(moves, pose, i);
+      assert.deepEqual({ file: `c-claude-0-${sheet}`, ...at }, partOf(name, frameAt(ANIMS[pose], i)));
+    }
+  }
+  assert.equal(partAt({ ...moves, sizes: {} }, "idle", 0), null);
+  // Also an office from before the sheets: it shows nobody.
+  for (const old of [null, "", "export const ANIMS = {broken;", 'export const ANIMS = {"idle":[[0],160,1]};']) {
+    assert.equal(partAt(readMoves(old), "idle", 0), null);
   }
 });
 

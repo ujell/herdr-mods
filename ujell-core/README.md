@@ -12,13 +12,14 @@ It shows nothing itself. While it runs, it
 - reads what Claude Code has running from the labels its
   [hook](../spaces-extended/README.md#claude-codes-subagents) puts on Claude's terminal;
 - finds past Claude Code and OpenCode conversations;
-- reads the git state of a folder.
+- reads the git state of a folder;
+- reads how much of your Claude, Codex and Copilot subscriptions is used.
 
 | Mod | Without the core |
 |---|---|
 | [Where was I?](../where-was-i/README.md) | **Doesn't work:** it only says that it needs the core. |
 | [Spaces extended](../spaces-extended/README.md) | Spaces, agents and sub-agent terminals. No OpenCode subagents or models, nothing of what Claude Code has running, no past conversations. |
-| [Office hours](../office-hours/README.md) | Rooms, desks and everyone in them. No git lamps, no screens for subagents, no racks for Claude Code's commands, no OpenCode models or errors; desks get messy by time only. |
+| [Office hours](../office-hours/README.md) | Rooms, desks and everyone in them. No git lamps, no screens for subagents, no racks for Claude Code's commands, no OpenCode models or errors, no quota; desks get messy by time only. |
 | [Quick answer](../quick-answer/README.md) | A tab opened on an OpenCode subagent gets a line of its own beside its main agent's. |
 
 The other mods don't use it.
@@ -38,6 +39,19 @@ Windows the core recognizes `opencode.exe` and the `opencode.cmd` npm shim.
 Terminals on other Herdr machines are asked through herdr-core while they're
 connected and run an OpenCode terminal. A turn that ended is asked about once; one
 you stopped isn't an error.
+
+## How it knows your quotas
+
+Once a minute while Herdr's window can be seen, and only for the kinds of agents you
+have open on this computer. Nothing is asked online:
+
+- **Claude:** `~/.claude/statusline/.usage-cache.json`, which the status line of
+  Herdr's Agent Usage writes.
+- **Codex:** the lines with limits at the end of the newest file in
+  `~/.codex/sessions`, picked out with `sh`, or PowerShell on Windows.
+- **Copilot:** what Herdr's Agent Usage shares.
+
+Only percentages and reset times are kept.
 
 ## For mods
 
@@ -66,6 +80,10 @@ that it runs before trusting one:
 | `opencode.shells` | `true` while it runs a shell command |
 | `opencode.errors` | `{ since, error }`: how its last turn ended; `error` is null or `{ kind, message, at }`, `kind` being `limit` for a used-up quota and `error` for the rest |
 
+One more is by subscription, `claude`, `codex` or `copilot`: `agents.quota`, each
+`{ windows: [{ name, used, resets }] }`, `used` in percent and `resets` in
+milliseconds or null.
+
 Conversations and prompts are never written there: they stay in memory.
 
 ## Install
@@ -78,6 +96,8 @@ What is needed:
 | OpenCode's agents | OpenCode V2; nothing to set up |
 | What Claude Code has running | [Five hooks in Claude's settings](../spaces-extended/README.md#claude-codes-subagents), on each machine Claude runs on |
 | Git | `git` on the PATH of the machine the folder is on |
+| Claude's and Copilot's quota | Herdr's Agent Usage; for Claude also its status line (its settings, Subscriptions, Claude Code statusline). Without them those quotas aren't known |
+| Codex's quota | Nothing to set up; on Windows it runs PowerShell |
 
 Only the first row is a must. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.

@@ -10,10 +10,12 @@
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
 import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
-import { SIZE, STRIPS, STRIP_GAP, PEOPLE_PER_OUTFIT, FESTIVE_LIVE, HATS_FIT } from "./assets.js";
+import { SIZE, STRIPS, SHEETS, PEOPLE_PER_OUTFIT, HATS_FIT, NOD } from "./assets.js";
 import { day, decorations, lookAt } from "./calendar.js";
 import { withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
+import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
+import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, stageOf, startedOver, when } from "./quota.js";
 import { Troubles } from "./trouble.js";
 
 // The ujell-core mod while it runs, else null: see ../ujell-core/core.js. The office is open
@@ -50,8 +52,12 @@ const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flo
   .map((k) => `picture-${k}`);
 const DECOS = ["clock", "shelf", "calendar", "cork", "hanging", "rocket"].map((k) => `deco-${k}`);
 const POTS = ["pot-tall", "pot-cactus", "pot-flowers", "floor-lamp", "plant"];
-const LIVE = new Set(["laptop-on", "monitor-on", "tv-on", "bird-sit", "dog-r", "dog-l", "cat-r", "cat-l", "rabbit", "janitor-idle", "rack-busy", "git-red-blink", "camera-rec", "battery-empty", "sparks", "smoke", "rain-cloud", ...FESTIVE_LIVE]); // animated: .webp
 const stripOf = (name) => STRIPS[name.startsWith("c-") ? name.slice(name.lastIndexOf("-") + 1) : name]; // flipped by loops: .png, see figure()
+// A native loop has Herdr draw its whole window some 30 times a second for as long as it
+// shows. So what drifts slowly and is there for hours (the Zs, the clouds) moves a step
+// at a time instead, all of it at once, this often.
+const BEAT_MS = 500;
+const ZZZ_STEPS = [3, 2, 1, 0, 1, 2]; // how far down the Zs are, in u
 const WAIT_EXTRA = 60;       // room the waiting room gets beyond what it needs, before a garden
 const GARDEN_MIN = 60;       // a garden narrower than this isn't worth it
 const STARTED = "opencode.started";   // OpenCode sessions' start, from the core
@@ -68,6 +74,7 @@ const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the co
 const SHELLS = "opencode.shells";
 const SHELL_MSG = /\bshells?\b.*\bstill running\b/i;
 const ERRORS = "opencode.errors"; // how OpenCode terminals' last turns ended, from the core (see trouble.js)
+const QUOTA = "agents.quota"; // what is used of the subscriptions of the agents here, from the core (see quota.js)
 const BG_EVERY = 10000; // how often agents whose turn ended are asked for background tasks
 const REMOTE_CLIENTS = "remote.clients"; // { count, unknown, tip }: other computers connected, from the remote-clients mod
 // How messy a desk gets, level 1 to 6, by the session's tokens or, without
@@ -221,7 +228,8 @@ function gitTip(g, branch) {
 // so many seconds after the office opens, and have a "git" status: "clean",
 // "changes", "ahead", "behind" or "conflict". "terminals" adds terminals that
 // aren't agents: [{ "space": "d1", "name": "npm", "running": true }]. An idle or done
-// demo agent may have an "error": "limit" or "error".
+// demo agent may have an "error": "limit" or "error"; any may have a "quota", the
+// percentage left.
 const OPENED = Date.now();
 function demo() {
   const d = props()?.demo;
@@ -269,6 +277,22 @@ function providerOf(a) {
   const model = modelOf(a);
   if (model.includes("/")) return model.split("/")[0];
   return APP_PROVIDERS[a.app] ?? "";
+}
+
+// What is left of the agent's quota (see leftOf), or null. Another machine's agent may have
+// another account.
+function quotaOf(a, machine, now) {
+  if (Number.isFinite(a.quota)) return leftOf({ windows: [{ name: "5 hours", used: 100 - a.quota }] }, now);
+  return machine || props()?.demo?.only === true ? null : leftOf(fromCore(QUOTA)?.[ownerOf(a, modelOf(a))], now);
+}
+// Claude Code and Codex don't say that a turn ended for want of quota: who is idle with nothing
+// left is out of it. (Copilot's month being used up doesn't stop its agents.)
+function withQuota(a, machine, now) {
+  if (a.error || a.status !== "idle" || (a.app !== "claude-code" && a.app !== "codex")) return a;
+  const q = quotaOf(a, machine, now);
+  if (q?.left !== 0) return { ...a, error: null }; // or not any more
+  // By the minute: the same reset may be read with other seconds.
+  return { ...a, error: { kind: "limit", at: Math.round((q.resets ?? 0) / 60000), message: `out of quota${q.resets ? ` until ${when(q.resets, now)}` : ""}` } };
 }
 
 function outfitOf(a) {
@@ -371,6 +395,22 @@ export default class OfficeRooms extends View {
     // Now and then something in the garden moves: a bird flies to another tree,
     // the dog or the cat walks somewhere else.
     cx.timer.every(6000, (cx) => this.stir(cx));
+    cx.timer.every(20000, (cx) => this.flutter(cx));
+    this.shown = new Map(); // the animated pictures drawn -> the frame each shows
+    // What moves by steps and the next frames, while there is any (render says) and
+    // someone can see it; also while another app has the focus.
+    this.beat = 0;
+    this.ticks = 0;
+    this.tiring = false;   // whether someone at work may do something else in the next block (quota.js)
+    this.lefts = {};       // whose quota -> what was last left of each of its windows
+    this.refreshed = {};   // whose quota -> the tick at which it started over
+    cx.timer.every(TICK_MS, (cx) => {
+      if (window()?.visible === false) return;
+      this.ticks += 1;
+      const step = this.stepping && this.ticks % (BEAT_MS / TICK_MS) === 0;
+      if (step) this.beat += 1;
+      if (step || (this.tiring && this.ticks % BLOCK === 0) || [...this.shown].some(([name, i]) => frameAt(animOf(name), this.ticks) !== i)) cx.notify();
+    });
     this.doorOpen = props()?.demo?.doorOpen === true ? "local" : null; // whose door is open; the demo can open ours
     // Follow the sun: look again every minute, and redraw when the light changed.
     this.dark = darkness();
@@ -561,14 +601,28 @@ export default class OfficeRooms extends View {
 
   // Pictures are 4x or 6x: one art pixel is S logical px, 2S physical on a 2x display.
   pic(name) {
-    const live = (name.startsWith("c-") && !stripOf(name)) || LIVE.has(name) || name === "rain" || name === "snow"
-      || (name.startsWith("window-") && FALLING.has(name.split("-")[2]));
-    return `mods/office-hours/assets/${name}@${this.S * 2}x.${live ? "webp" : "png"}`;
+    return `mods/office-hours/assets/${name}@${this.S * 2}x.png`;
+  }
+
+  // An element with the picture, for whatever may be on a sheet (frames.js): then it's its
+  // place there, and if it's animated, the frame that is up now. Give it a position and the
+  // picture's size.
+  picture(name) {
+    const anim = animOf(name), i = anim ? frameAt(anim, this.ticks) : 0;
+    if (anim) this.shown.set(name, i);
+    const part = partOf(name, i);
+    return part ? this.cut(part, div().relative().flex_none()) : image(this.pic(name));
+  }
+
+  // `el` with a place on a sheet in it.
+  cut({ file, x, y, w, h }, el) {
+    const S = this.S;
+    return el.overflow_hidden().child(image(this.pic(file)).absolute().left(-x * S).top(-y * S).w(w * S).h(h * S));
   }
 
   img(name, xu, yu) {
     const [w, h] = SIZE[name];
-    return image(this.pic(name)).absolute().left(this.ox + xu * this.S).top(this.oy + yu * this.S).w(w * this.S).h(h * this.S);
+    return this.picture(name).absolute().left(this.ox + xu * this.S).top(this.oy + yu * this.S).w(w * this.S).h(h * this.S);
   }
 
   // A picture that floats up and down by `amp` u, from (xu, yu + amp) to (xu, yu).
@@ -576,26 +630,27 @@ export default class OfficeRooms extends View {
   bobbing(name, xu, yu, amp, period) {
     const [w, h] = SIZE[name];
     const S = this.S;
-    return this.box(xu, yu, w, h + amp).child(image(this.pic(name)).absolute().left(0).w(w * S).h(h * S)
+    return this.box(xu, yu, w, h + amp).child(this.picture(name).absolute().left(0).w(w * S).h(h * S)
       .loop("top", { from: amp * S, to: 0, period }));
   }
 
-  // Who or what moves, at the top left of its parent. A strip's frames are flipped
+  // Who or what moves, at the top left of its parent. The frames of STRIPS are flipped
   // by loops, shown 0 1 or 0 1 2 1: animated pictures stand still while the window
   // isn't focused, but loops go on. A loop swings from 0 to 1 and back; an opacity
   // this steep around a point of the swing flips there instead of fading. The
   // frames overlap a few ms, or a redraw right at a flip would show neither.
-  figure(name) {
+  // still: only the first frame, no loops.
+  figure(name, still = false) {
     const [w, h] = SIZE[name];
     const S = this.S, K = 200;
     const strip = stripOf(name);
-    if (!strip) return image(this.pic(name)).absolute().left(0).top(0).w(w * S).h(h * S);
+    if (!strip) return this.picture(name).absolute().left(0).top(0).w(w * S).h(h * S);
     const [n, period] = strip;
     const layer = () => div().absolute().left(0).top(0).w(w * S).h(h * S);
     const after = (el, at) => el.loop("opacity", { from: -at * K, to: (1 - at) * K, period, easing: "linear" });
     const before = (el, at) => el.loop("opacity", { from: at * K, to: (at - 1) * K, period, easing: "linear" });
-    const frame = (i) => layer().overflow_hidden().child(image(this.pic(name)).absolute()
-      .left(-i * (w + STRIP_GAP) * S).top(0).w((n * (w + STRIP_GAP) - STRIP_GAP) * S).h(h * S));
+    const frame = (i) => this.cut(partOf(name, i), layer());
+    if (still) return frame(0);
     if (n === 2) return layer().child(before(layer(), 0.51).child(frame(0))).child(after(layer(), 0.49).child(frame(1)));
     return layer()
       .child(before(layer(), 0.26).child(frame(0)))
@@ -625,7 +680,8 @@ export default class OfficeRooms extends View {
     const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), helper?.claude.tasks(labels.get(a.address))));
     // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
     const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
-    const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space))), now = Date.now();
+    const now = Date.now();
+    const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space))).map((a) => withQuota(a, machineOf.get(a.space), now));
     const place = (a) => (this.trip[a.address] ? (this.trip[a.address].to === "desk" ? "coming" : null) : this.spot[a.address] === "desk" ? "desk" : null);
     this.troubleDue = this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now);
     const list = everyone.filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status) || this.troubles.stays(a, now));
@@ -904,6 +960,25 @@ export default class OfficeRooms extends View {
     cx.notify();
   }
 
+  // A butterfly sits in the grass and, every so often, flies a few turns and sits down
+  // somewhere else. x and y are in u, in the space the garden has for it (this.garden.flies).
+  flutter(cx) {
+    const flies = this.garden?.flies ?? [], k = Math.floor(Math.random() * flies.length);
+    const home = flies[k], fly = this.pets?.flies[k];
+    if (!home || !fly || fly.moving || window()?.visible === false) return;
+    let turns = 2 + Math.floor(Math.random() * 2);
+    const turn = (cx) => {
+      if (turns < 0) { fly.moving = false; cx.notify(); return; }
+      const x = Math.round(Math.random() * home.span), y = turns === 0 ? home.low : 2 + Math.round(Math.random() * (home.low - 4));
+      const dur = Math.max(500, Math.hypot(x - fly.x, y - fly.y) / 0.015);
+      Object.assign(fly, { x, y, dur, moving: true });
+      turns -= 1;
+      cx.timer.after(dur, turn);
+      cx.notify();
+    };
+    turn(cx);
+  }
+
   // Someone on a break goes to a free place at another station, if there is one.
   wander(cx) {
     const info = this.breakInfo;
@@ -990,12 +1065,25 @@ export default class OfficeRooms extends View {
     const deco = this.today(); // the season's and the festive day's decorations
     const windowPic = `window-${dark >= 0.75 ? "night" : dark >= 0.3 ? "dusk" : "day"}-${weather}`;
     const glows = [];
+    this.shown.clear();
+    this.tiring = false;
+    this.stepping = false; // whether anything moves by steps (see BEAT_MS)
 
     // Desks and waiting room places, in u.
     const deskOf = {};
     for (const r of allRooms) {
       r.slots = slotsOf(r, r.x);
       r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.slots[i].cx, room: r, index: i, slot: r.slots[i] }; });
+    }
+    // What is left of everyone's quota, by address; `since`: the tick at which it started over.
+    const quota = {};
+    for (const r of allRooms) for (const a of r.agents) {
+      const q = quotaOf(a, r.space.machine, now);
+      if (!q) continue;
+      const owner = Number.isFinite(a.quota) ? a.address : ownerOf(a, modelOf(a));
+      if (startedOver(this.lefts[owner] ??= {}, q)) this.refreshed[owner] = this.ticks;
+      if (this.ticks - this.refreshed[owner] > REFRESH_TICKS) delete this.refreshed[owner];
+      quota[a.address] = { ...q, stage: stageOf(q.left), since: this.refreshed[owner] ?? null };
     }
     // Slot i: its station and where its person is.
     const slotOf = (i) => {
@@ -1124,19 +1212,21 @@ export default class OfficeRooms extends View {
     if (binW) reveal("bin", 0, 30, binW - DIVIDER, ROOM_FLOOR - 30);
     for (const k of [...this.revealed]) if (!drawn.has(k)) this.revealed.delete(k);
 
-    // The floor: wood in the rooms, tiles in the corridor, across the whole strip.
-    for (let x = 0; x < annexX; x += SIZE["floor-wood"][0]) back.push(this.img("floor-wood", x, WALL_H));
-    for (let x = 0; x < widthU; x += SIZE["floor-corridor"][0]) back.push(this.img("floor-corridor", x, ROOM_FLOOR));
-    back.push(this.box(0, ROOM_FLOOR, widthU, 0.34).bg("#b8a888"));
-    // A picture repeated over an area, cut at its edges.
+    // A picture repeated over an area, cut at its edges. Some are in their file several
+    // times over (SHEETS), so that it takes fewer.
     const tiles = (name, xu, yu, wu, hu) => {
-      const [tw, th] = SIZE[name];
+      const [nx, ny] = SHEETS[name] ?? [1, 1];
+      const tw = SIZE[name][0] * nx, th = SIZE[name][1] * ny;
       const kids = [];
       for (let y = 0; y < hu; y += th) for (let x = 0; x < wu; x += tw) {
-        kids.push(image(this.pic(name)).absolute().left(x * S).top(y * S).w(tw * S).h(th * S));
+        kids.push(this.picture(name).absolute().left(x * S).top(y * S).w(tw * S).h(th * S));
       }
       return div().absolute().left(xu * S).top(this.oy + yu * S).w(wu * S).h(hu * S).overflow_hidden().children(kids);
     };
+    // The floor: wood in the rooms, tiles in the corridor, across the whole strip.
+    back.push(tiles("floor-wood", 0, WALL_H, annexX, SIZE["floor-wood"][1]));
+    back.push(tiles("floor-corridor", 0, ROOM_FLOOR, widthU, SIZE["floor-corridor"][1]));
+    back.push(this.box(0, ROOM_FLOOR, widthU, 0.34).bg("#b8a888"));
     const divider = (xu) => {
       back.push(this.box(xu, 0, DIVIDER, ROOM_FLOOR).bg("#d9c6a4").border_1().border_color(OUTLINE));
       if (this.oy > 0) back.push(div().absolute().left(xu * S).top(0).w(DIVIDER * S).h(this.oy).bg("#d9c6a4"));
@@ -1275,7 +1365,7 @@ export default class OfficeRooms extends View {
         const what = sub.kind && sub.kind !== "subagent" ? `Running (${sub.kind})` : over ? "Finished subagent" : "Subagent";
         out.push(this.box(x, DESK_TOP - 10, SIZE["monitor-on"][0], SIZE["monitor-on"][1]).id(`sub-${a.address}-${j}`)
           .tooltip(`${what}: ${sub.title || "untitled"}${sub.agent ? ` (${sub.agent})` : ""}`)
-          .child(image(this.pic(over ? "monitor-off" : "monitor-on")).size_full()));
+          .child(this.picture(over ? "monitor-off" : "monitor-on").size_full()));
       });
       const more = slot.subs.length - shown.length;
       if (more > 0) {
@@ -1297,12 +1387,25 @@ export default class OfficeRooms extends View {
         over.push(this.img("smoke", cxU - 22, 10));
         over.push(pose === "shock" ? this.img("sparks", cxU - 19, 17) : this.img("bubble-puzzled", cxU + 6, 1));
       } else if (a.status === "done") over.push(this.img("bubble-done", cxU + 6, 2));
+      else if (a.status === "working" && quota[a.address]?.stage === 5) over.push(this.img("battery-empty", cxU - 9, 3));
     };
-    // A small sticker on the desk's front with who provides the agent's model.
+    // A small sticker on the desk's front with who provides the agent's model. When it's known
+    // what is left of the quota, the sticker is as wide as the desk and filled that far.
     const providerTag = (a, cxU) => {
       const name = providerOf(a);
       if (!name) return div();
-      return this.box(cxU - 17, DESK_TOP + 4, 34, 7).flex().items_center().justify_center().child(
+      const q = quota[a.address];
+      const box = this.box(cxU - 17, DESK_TOP + 4, 34, 7).flex().items_center().justify_center();
+      if (q) {
+        const w = 32 * S - 2, h = 6 * S - 2; // within the border
+        const text = div().absolute().left(0).top(0).w(w).h(h).px(S).flex().items_center().justify_center()
+          .child(div().text_size(textSize).font_semibold().text_color("#2b2020").whitespace_nowrap().truncate().child(name));
+        return box.child(div().id(`quota-${a.address}`).relative().w(32 * S).h(6 * S).bg(q.left ? "#ffffff" : "#ffe1dc").border_1().border_color(OUTLINE).rounded(1.5 * S).overflow_hidden()
+          .tooltip(`${modelOf(a) || name} · ${quotaTip(q, now)}`)
+          .child(div().absolute().left(0).top(0).w(Math.round(w * q.left / 100)).h(h).rounded(S).bg(plateColor(q.left)))
+          .child(text));
+      }
+      return box.child(
         div().max_w(32 * S).px(2 * S).h(6 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(1.5 * S)
           .text_size(textSize).font_semibold().text_color("#2b2020").whitespace_nowrap().truncate()
           .tooltip(modelOf(a) || name).child(name));
@@ -1316,7 +1419,7 @@ export default class OfficeRooms extends View {
       const name = gitLamp(g);
       const [w, h] = SIZE[name];
       return [this.box(slot.x0 + slot.w - GIT_W, ROOM_FLOOR - h, w, h).id(`git-${a.address}`)
-        .tooltip(gitTip(g, r.branch)).child(image(this.pic(name)).size_full())];
+        .tooltip(gitTip(g, r.branch)).child(this.picture(name).size_full())];
     };
     // The room's racks, at its end: one per terminal that isn't an agent, its
     // lights blinking while a command runs; "+N" over the last for more.
@@ -1333,7 +1436,7 @@ export default class OfficeRooms extends View {
         out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
           .tooltip(t.task ? `${r.space.name} · in the background: ${t.task}` : busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
           .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
-          .child(image(this.pic(busy ? "rack-busy" : "rack")).size_full()));
+          .child(this.picture(busy ? "rack-busy" : "rack").size_full()));
       });
       const more = r.terms.length - n;
       if (more > 0) {
@@ -1354,7 +1457,7 @@ export default class OfficeRooms extends View {
       const [cw, ch] = SIZE["camera-rec"];
       back.push(this.box(r.x + r.w - cw - 2, -TOP_BAND + 2, cw, ch).id(`camera-${r.space.id}`)
         .tooltip(clients?.tip || `${watched} other computer${watched === 1 ? "" : "s"} connected`)
-        .child(image(this.pic("camera-rec")).size_full()));
+        .child(this.picture("camera-rec").size_full()));
     };
     for (const r of lay.placed) {
       wall(r.x, r.w, tint(r.color, 0.84), tint(r.color, 0.72), tint(r.color, 0.45));
@@ -1456,7 +1559,7 @@ export default class OfficeRooms extends View {
       const bin = `bin-${level}`;
       back.push(this.box(3, 48 - SIZE[bin][1], SIZE[bin][0], SIZE[bin][1]).id("bin")
         .tooltip(n ? "Waste from closed agents; the janitor comes by now and then" : "The bin, empty")
-        .child(image(this.pic(bin)).size_full()));
+        .child(this.picture(bin).size_full()));
       if (n >= 12) back.push(this.img("trash-bag", 13, 48 - SIZE["trash-bag"][1]));
       if (n >= 16) back.push(this.img("trash-bag", 15, 48 - SIZE["trash-bag"][1] - 5));
     }
@@ -1465,7 +1568,7 @@ export default class OfficeRooms extends View {
       const [jw, jh] = SIZE["janitor-idle"];
       // On some days with a sack over the shoulder, or a drum in front.
       const { carries, wears } = deco.janitor ?? {};
-      const load = (name, x, y) => image(this.pic(name)).absolute().left(x * S).top(y * S).w(SIZE[name][0] * S).h(SIZE[name][1] * S);
+      const load = (name, x, y) => this.picture(name).absolute().left(x * S).top(y * S).w(SIZE[name][0] * S).h(SIZE[name][1] * S);
       walkers.push(div().id("janitor").absolute().left(this.ox + j.pos.x * S).top(this.oy + j.pos.y * S).w((jw + 6) * S).h(jh * S)
         .transition("left", { duration: j.dur, easing: "linear" }).transition("top", { duration: j.dur, easing: "linear" })
         .tooltip("The janitor, emptying the bin")
@@ -1595,12 +1698,13 @@ export default class OfficeRooms extends View {
       // (it's widest at night, with few rooms open), slower on a short way.
       if (weather !== "clear" && weather !== "fog") {
         const cloud = weather === "clouds" && dark < 0.75 ? "cloud" : "cloud-dark";
-        const [cw, ch] = SIZE[cloud];
+        const [cw] = SIZE[cloud];
         for (let k = 0; k < Math.max(1, Math.floor(gardenW / 70)); k++) {
           const from = (k * 53) % Math.max(1, gardenW - cw), to = Math.max(0, gardenW - cw - (k * 37) % 30);
-          back.push(this.box(g0, skyTop + (k % 2) * 6, gardenW, ch).overflow_hidden().child(
-            image(this.pic(cloud)).absolute().top(0).w(cw * S).h(ch * S)
-              .loop("left", { from: from * S, to: to * S, period: Math.max(40000 + k * 13000, Math.abs(to - from) * 1000) })));
+          const beats = Math.round(Math.max(40000 + k * 13000, Math.abs(to - from) * 1000) / BEAT_MS); // there and back
+          const at = (this.beat % beats) / beats;
+          back.push(this.img(cloud, g0 + Math.round(from + (to - from) * (at < 0.5 ? 2 * at : 2 - 2 * at)), skyTop + (k % 2) * 6));
+          this.stepping = true;
         }
       }
       back.push(this.box(g0, WALL_H - 2, gardenW, ROOM_FLOOR - WALL_H + 2).bg(mix(deco.grass, deco.snow ? "#9aa8c8" : "#3d5a44", dark)));
@@ -1697,11 +1801,11 @@ export default class OfficeRooms extends View {
         return g0 + 6 + Math.floor(rnd() * Math.max(1, gardenW - w - 30));
       };
       // A thing that walks or flies: its id stays, so it glides to where it goes.
-      const mover = (id, name, xu, yu, dur, tip) => {
+      const mover = (id, name, xu, yu, dur, tip, still = false) => {
         const [w, h] = SIZE[name];
         return div().id(id).absolute().left(this.ox + xu * S).top(this.oy + yu * S).w(w * S).h(h * S)
           .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
-          .tooltip(tip).child(this.figure(name));
+          .tooltip(tip).child(this.figure(name, still));
       };
       // Where they may go, kept for stir(): u from the garden's start.
       const trees = plants.filter((p) => p.kind.startsWith("tree")).map((p) => ({ ...p, w: SIZE[p.kind][0] }));
@@ -1721,11 +1825,11 @@ export default class OfficeRooms extends View {
       const dogHome = doghouseX !== null ? doghouseX - g0 + SIZE.doghouse[0] + 2 : Math.round(gardenW * 0.3);
       this.garden = {
         spots, catSegs, dogHome, dogMin: 4, dogMax: Math.max(5, gardenW - 34),
-        night, wet, dogInside: doghouseX !== null && (night || wet),
+        night, wet, dogInside: doghouseX !== null && (night || wet), flies: [],
       };
       if (!this.pets) {
         const seg = catSegs.reduce((m, s) => (!m || s[1] - s[0] > m[1] - m[0] ? s : m), null);
-        this.pets = { dog: { x: dogHome, dir: 1 }, cat: { x: seg ? Math.round((seg[0] + seg[1]) / 2) : 4, dir: -1 }, birds: [] };
+        this.pets = { dog: { x: dogHome, dir: 1 }, cat: { x: seg ? Math.round((seg[0] + seg[1]) / 2) : 4, dir: -1 }, birds: [], flies: [] };
       }
       const pets = this.pets;
       pets.dog.x = Math.min(Math.max(pets.dog.x, 4), Math.max(5, gardenW - 34));
@@ -1755,12 +1859,10 @@ export default class OfficeRooms extends View {
       if (!wet && !night && weather !== "fog") {
         for (let k = 0; k < (gardenW >= 120 ? 2 : 1); k++) {
           const name = k ? "butterfly-b" : "butterfly-a";
-          const [bw, bh] = SIZE[name];
-          const from = freeX(30), span = 24 + Math.floor(rnd() * 30);
-          back.push(this.box(from, 26, span + bw, 18).child(
-            div().absolute().top(0).left(0).w(bw * S).h(18 * S).loop("left", { from: 0, to: span * S, period: 5200 + k * 1900 })
-              .child(div().absolute().left(0).w(bw * S).h(bh * S).child(this.figure(name))
-                .loop("top", { from: 2 * S, to: (14 - k * 4) * S, period: 2300 + k * 700 }))));
+          const from = freeX(30), span = 24 + Math.floor(rnd() * 30), low = 14 - k * 4;
+          this.garden.flies.push({ span, low }); // where it may fly, see flutter()
+          const fly = (pets.flies[k] ??= { x: Math.round(span / 2), y: low, moving: false, dur: 1 });
+          back.push(mover(`butterfly-${k}`, name, from + Math.min(fly.x, span), 26 + fly.y, fly.moving ? fly.dur : 1, "A butterfly", !fly.moving));
         }
       }
       // Birds in the trees: still, a look down now and then, asleep at night; now
@@ -1921,7 +2023,7 @@ export default class OfficeRooms extends View {
     // The rain cloud over whoever's model gave an error, away from their desk.
     const clouded = (el) => {
       const [w, h] = SIZE["rain-cloud"];
-      return el.child(image(this.pic("rain-cloud")).absolute().left(4 * S).top(-15 * S).w(w * S).h(h * S));
+      return el.child(this.picture("rain-cloud").absolute().left(4 * S).top(-15 * S).w(w * S).h(h * S));
     };
     const person = (a, name, pos, dur, rel = false) => {
       const [w, h] = SIZE[name];
@@ -1937,8 +2039,11 @@ export default class OfficeRooms extends View {
       const trip = this.trip[a.address];
       const away = trip ? trip.to === "couch" : this.spot[a.address] === "couch";
       if (away && troubles.error(a)) clouded(el);
-      return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-trudge") ? 1 : 0);
+      return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-nod") ? NOD[frameAt(animOf(name), this.ticks)]
+        : /-(?:trudge|tired)$/.test(name) ? 1 : 0);
     };
+    // The Zs over a sleeper, rising and sinking.
+    const zs = (xu, yu) => { this.stepping = true; return this.img("zzz", xu, yu + ZZZ_STEPS[this.beat % ZZZ_STEPS.length]); };
     const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
       ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : []),
@@ -1947,7 +2052,7 @@ export default class OfficeRooms extends View {
     for (const a of list) {
       const who = look[a.address];
       if (!who || !deskOf[a.address]) continue;
-      // Only the poses they can switch to next (each loaded picture costs memory):
+      // Only the poses they can switch to next (each loaded sheet costs memory):
       // at a desk, any desk pose and the way out; on the couch, the way back.
       const remote = deskOf[a.address].room.remote;
       const headed = this.trip[a.address]?.to === "couch" ? ["chat", "sleep", "sip", "munch", "play"] : [];
@@ -1956,9 +2061,11 @@ export default class OfficeRooms extends View {
         ? ["walk", "run", "idle", "chat", "sleep", "sip", "munch", "play"]
         : ["idle", "wave", "cheer", "wait", "walk", "run", ...headed];
       for (const anim of next) preload.add(`${who}-${anim}`);
-      // Only OpenCode tells of errors (and the demo).
+      const q = quota[a.address];
+      if (q && this.spot[a.address] !== "couch") for (const anim of posesOf(q.stage, q.since)) preload.add(`${who}-${anim}`);
+      // Only OpenCode tells of errors (and the demo), and the others' quota may run out.
       const wet = Boolean(troubles.error(a));
-      if (wet || (a.app === "opencode" && this.spot[a.address] !== "couch")) {
+      if (wet || ((a.app === "opencode" || q?.stage >= 4) && this.spot[a.address] !== "couch")) {
         for (const anim of ["slump", "shock", "scratch", "trudge"]) preload.add(`${who}-${anim}`);
         for (const name of ["battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"]) preload.add(name);
       }
@@ -1981,10 +2088,10 @@ export default class OfficeRooms extends View {
           const px = slot.st.x + 3 + wx, py = POD_TOP + wy;
           onCouch.push(this.box(px, py, ww, wh).overflow_hidden().child(
             person(a, `${who}-sleep`, { x: at.x - px, y: at.y - py }, 1, true)));
-          couchFront.push(wet ? this.img("rain-cloud", px - 2, POD_TOP - 14) : this.bobbing("zzz", slot.st.x + 34, POD_TOP - 15, 3, 2400));
+          couchFront.push(wet ? this.img("rain-cloud", px - 2, POD_TOP - 14) : zs(slot.st.x + 34, POD_TOP - 15));
         } else {
           onCouch.push(person(a, `${who}-${doing}`, at, 1));
-          if (doing === "sleep" && !wet) couchFront.push(this.bobbing("zzz", at.x + 14, 0, 3, 2400));
+          if (doing === "sleep" && !wet) couchFront.push(zs(at.x + 14, 0));
         }
         const room = deskOf[a.address].room;
         over.push(this.box(at.x + 1, 48, SEAT_W - 1, 5).flex().items_center().child(
@@ -1992,7 +2099,13 @@ export default class OfficeRooms extends View {
             .text_size(Math.max(9, textSize - 2)).text_color("#ffffff").whitespace_nowrap().truncate()
             .tooltip(room.space.name).child(room.space.name)));
       } else {
-        const pose = a.status === "blocked" ? "wave" : troubles.pose(a, now) ?? (a.status === "done" ? "cheer" : waiting(a) ? "wait" : "idle");
+        // Who works shows how much quota is left; needing you, being done and waiting come first.
+        const atWork = () => {
+          if (!q || (!q.stage && q.since === null)) return "idle";
+          this.tiring = true;
+          return poseAt(q.stage, this.ticks, hashOf(a.address), q.since);
+        };
+        const pose = a.status === "blocked" ? "wave" : troubles.pose(a, now) ?? (a.status === "done" ? "cheer" : waiting(a) ? "wait" : atWork());
         // The head on the desk is in front of it, everyone else behind.
         (pose === "slump" ? desks : seated).push(person(a, `${who}-${pose}`, deskAt(a.address), 1));
       }
@@ -2010,10 +2123,10 @@ export default class OfficeRooms extends View {
         .transition("opacity", { duration: 400 }).tooltip(`${g.tip} · left`).child(this.figure(name)), g.who, k, g.wet ? 1 : 0)));
     }
 
-    // Pictures are read the first time they're drawn: keep everyone's poses drawn,
-    // tiny and nearly invisible, so nobody blinks out when they change pose.
+    // Pictures are read the first time they're drawn: keep the files with everyone's poses
+    // drawn, tiny and nearly invisible, so nobody blinks out when they change pose.
     const warm = div().absolute().left(0).top(0).w(1).h(1).overflow_hidden().opacity(0.01)
-      .children([...preload].filter((n) => SIZE[n]).map((n) => image(this.pic(n)).w(1).h(1)));
+      .children([...new Set([...preload].filter((n) => SIZE[n]).map(fileOf))].map((file) => image(this.pic(file)).w(1).h(1)));
 
     // Evening: the lamps are on, so only a faint blue veil, under the lamplight and the labels.
     const shade = dark > 0 ? [div().absolute().left(0).top(0).size_full()

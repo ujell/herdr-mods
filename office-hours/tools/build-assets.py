@@ -3,10 +3,11 @@
 #
 #   python3 office-hours/tools/build-assets.py
 #
-# Writes office-hours/assets/<name>@4x.<ext> and @6x: one art pixel is 4 or 6
+# Writes office-hours/assets/<name>@4x.png and @6x: one art pixel is 4 or 6
 # image pixels, so the mod draws them pixel for pixel at 2 or 3 px per art pixel
-# on a 2x display. Animations are animated WebP, stills PNG. It also writes
-# office-hours/assets.js with each picture's size in art pixels.
+# on a 2x display. The frames of animations are together on sheets (save_sheets). It
+# also writes office-hours/assets.js with each picture's size in art pixels, and where
+# on its sheet each frame is.
 import json
 import shutil
 import sys
@@ -26,10 +27,11 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
 PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play", "wait",
-                "slump", "shock", "scratch", "trudge")
+                "slump", "shock", "scratch", "trudge", "tired", "stretch", "yawn", "rub", "nod")
+# A new one goes on a sheet too (PEOPLE_SHEETS).
 # Of these, the ones that go on while the window isn't focused (see save_strip):
 # who crosses the floor, and who waves for you, next to a "!" that moves anyway.
-# The rest stand still then, so a quiet office doesn't keep the window drawing.
+# The rest are save_anim's: a loop keeps the window drawing for as long as it shows.
 PEOPLE_STRIPS = ("walk", "run", "wave", "trudge")
 
 
@@ -1112,39 +1114,134 @@ def scaled(im, k):
     return im.resize((im.width * k, im.height * k), Image.NEAREST)
 
 
+# Pictures that main.js repeats over an area: how often each is in its file, across and
+# down. Every picture drawn costs time in every frame, so an area takes a few large ones.
+SHEETS = {"grass-path": (8, 3), "fence": (8, 1), "brick": (1, 12), "rain": (8, 4), "snow": (8, 4),
+          "floor-wood": (2, 1), "floor-corridor": (4, 1),
+          **{f"grass-path-{s}": (8, 3) for s in festive.GRASS if s != "summer"}, "fence-snow": (8, 1),
+          **{f"floor-{kind}": (4, 1) for kind in ("concrete", "checker", "dark-wood", "carpet", "neon")}}
+
+
+def sheet(name, im):
+    """The picture as its file has it: repeated, if it's one of SHEETS."""
+    nx, ny = SHEETS.get(name, (1, 1))
+    out = Image.new("RGBA", (im.width * nx, im.height * ny))
+    for x in range(nx):
+        for y in range(ny):
+            out.paste(im, (x * im.width, y * im.height))
+    return out if name in SHEETS else im
+
+
+# What is animated, and what is shown along with it, has its frames in one file, a sheet, with
+# each different frame there once. A person has several, by what main.js has ready at a time,
+# since each loaded one costs memory; a thing not named here has one of its own.
+PEOPLE_SHEETS = {
+    "work": ("idle", "wave", "cheer", "walk", "run", "wait"),
+    "weary": ("tired", "stretch", "yawn", "rub", "nod"),
+    "break": ("sleep", "chat", "sip", "munch", "play"),
+    "trouble": ("slump", "shock", "scratch", "trudge"),
+}
+THING_SHEETS = {
+    # What the office always has ready.
+    "s-office": ("laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "rack", "rack-busy",
+                 *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
+                 "janitor-walk", "janitor-idle"),
+    "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
+    "s-tv": ("tv-on", "tv-off"),
+    "s-dog": ("dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "dog-sleep"),
+    "s-cat": ("cat-r", "cat-l", "cat-walk-r", "cat-walk-l", "cat-sleep"),
+    "s-black-cat": ("black-cat-r", "black-cat-l", "black-cat-walk-r", "black-cat-walk-l", "black-cat-sleep"),
+    "s-birds": ("bird-fly", "bird-sit", "bird-sleep", "butterfly-a", "butterfly-b"),
+    "s-fireworks": tuple(f"f-burst-{color}-{step}" for color in range(1, 6) for step in range(4)),
+    **{f"s-window-{weather}": tuple(f"window-{when}-{weather}" for when in ("day", "dusk", "night")) for weather in WEATHERS},
+}
+SHEET_OF = {name: s for sheets in (PEOPLE_SHEETS, THING_SHEETS) for s, names in sheets.items() for name in names}
+SHEET_W = 224  # art pixels; a wider frame has a row of its own
+SHEET_GAP = 2  # between two frames, so none shows at another's edge
+
+ANIMS = {}  # what is animated -> [the order of its frames, ms each, how many different ones]
+STRIPS = {}  # what is flipped by loops -> [its frames, ms for one round]
+FRAMES = {}  # what is on a sheet -> [the sheet, [x, y] of each of its frames there]
+SHEET_SIZE = {}  # sheet -> [width, height]
+waiting = {}  # sheet -> {person, or "" for things: {pose or name: its frames}}, for save_sheets()
+
+
+def on_sheet(name, frames):
+    """Leaves the frames for save_sheets(). Returns the name they go by: a person's pose."""
+    who, key = name.rsplit("-", 1) if name.startswith("c-") else ("", name)
+    waiting.setdefault(SHEET_OF.get(key, key), {}).setdefault(who, {})[key] = frames
+    return key
+
+
 def save_still(name, im, sizes):
     sizes[name] = [im.width, im.height]
+    im = sheet(name, im)
+    if name in SHEET_OF:
+        on_sheet(name, [im])
+        return
     for k in SCALES:
         scaled(im, k).save(OUT / f"{name}@{k}x.png", optimize=True)
 
 
 def save_anim(name, frames, ms, sizes):
+    """An animation for frames.js, which shows one frame after the other."""
     sizes[name] = [frames[0].width, frames[0].height]
-    for k in SCALES:
-        big = [scaled(f, k) for f in frames]
-        big[0].save(OUT / f"{name}@{k}x.webp", save_all=True, append_images=big[1:], duration=ms,
-                    loop=0, lossless=True, method=6)
+    ANIMS[on_sheet(name, [sheet(name, f) for f in frames])] = [None, ms, None]  # the rest: save_sheets()
 
 
-STRIPS = {}  # what is drawn as a strip -> [its frames, ms for one round]
-STRIP_GAP = 2  # art pixels between two frames, so none shows at another's edge
-
-
-def save_strip(name, frames, ms, sizes, key=None):
-    """An animation as one still picture, its frames side by side, for main.js's
-    figure() to flip with native loops: those go on while the window isn't
-    focused, animated pictures don't. A loop swings, so it plays 0 1 or 0 1 2 1:
-    two frames, or four with the second and fourth the same."""
+def save_strip(name, frames, ms, sizes):
+    """An animation for main.js's figure() to flip with native loops: those go on while
+    the window isn't focused, animated pictures don't. A loop swings, so it plays 0 1 or
+    0 1 2 1: two frames, or four with the second and fourth the same."""
     if len(frames) == 4:
         assert frames[1].tobytes() == frames[3].tobytes(), f"{name} doesn't read the same backwards"
     shown = frames[:3]
-    w, h = shown[0].size
-    strip = Image.new("RGBA", (len(shown) * (w + STRIP_GAP) - STRIP_GAP, h))
-    for i, f in enumerate(shown):
-        strip.paste(f, (i * (w + STRIP_GAP), 0))
-    save_still(name, strip, sizes)
-    sizes[name] = [w, h]
-    STRIPS[key or name] = [len(shown), ms * len(frames)]
+    sizes[name] = list(shown[0].size)
+    STRIPS[on_sheet(name, shown)] = [len(shown), ms * len(frames)]
+
+
+def save_sheets():
+    """Writes the sheets. Everyone's have the same frames at the same places: two frames
+    are only one if they look the same for every person."""
+    for name, owners in waiting.items():
+        assert not (OUT / f"{name}@{SCALES[0]}x.png").exists(), f"{name} is a picture and a sheet"
+        everyone = list(owners.values())
+        shape = lambda poses: {key: [f.size for f in frames] for key, frames in poses.items()}
+        assert all(shape(o) == shape(everyone[0]) for o in everyone), f"not everyone has the same frames on {name}"
+        found, which = {}, {}  # how a frame looks for each -> its number; pose or name -> its frames' numbers
+        for key, frames in everyone[0].items():
+            looks = [tuple((o[key][i].size, o[key][i].tobytes()) for o in everyone) for i in range(len(frames))]
+            which[key] = [found.setdefault(look, len(found)) for look in looks]
+        size = [look[0][0] for look in found]
+        at, x, y, row, width = {}, 0, 0, 0, 0
+        for n in sorted(range(len(size)), key=lambda n: -size[n][1]):
+            w, h = size[n]
+            if x and x + w > SHEET_W:
+                x, y, row = 0, y + row + SHEET_GAP, 0
+            at[n] = [x, y]
+            x, row, width = x + w + SHEET_GAP, max(row, h), max(width, x + w)
+        SHEET_SIZE[name] = [width, y + row]
+        for who, poses in owners.items():
+            im = Image.new("RGBA", (width, y + row))
+            for key, frames in poses.items():
+                for n, f in zip(which[key], frames):
+                    im.paste(f, tuple(at[n]))
+            for k in SCALES:
+                scaled(im, k).save(OUT / f"{f'{who}-' if who else ''}{name}@{k}x.png", optimize=True)
+        for key, numbers in which.items():
+            shown = numbers
+            if key in ANIMS:  # each different frame once
+                shown = list(dict.fromkeys(numbers))
+                ANIMS[key] = [[shown.index(n) for n in numbers], ANIMS[key][1], len(shown)]
+            FRAMES[key] = [name, [at[n] for n in shown]]
+
+
+def nod():
+    """How far down the head is in each different frame of a nod."""
+    down = [p.get("head", (0, 0))[1] + p.get("bob", 0) for p in C.ANIMATIONS["nod"][1]]
+    order, _, n = ANIMS["nod"]
+    assert all(down[i] == down[order.index(j)] for i, j in enumerate(order)), "a frame of the nod has two heights"
+    return [down[order.index(j)] for j in range(n)]
 
 
 def main():
@@ -1165,7 +1262,7 @@ def main():
                 frames = C.frames_for(ident, outfit, anim)
                 if anim in PEOPLE_STRIPS:
                     # The wave is the same two frames twice.
-                    save_strip(f"c-{outfit_key}-{n}-{anim}", frames[:2] if anim == "wave" else frames, ms, sizes, anim)
+                    save_strip(f"c-{outfit_key}-{n}-{anim}", frames[:2] if anim == "wave" else frames, ms, sizes)
                 else:
                     save_anim(f"c-{outfit_key}-{n}-{anim}", frames, ms, sizes)
             cast[outfit_key].append(f"{style} {hair} hair, {skin} skin"
@@ -1302,22 +1399,32 @@ def main():
         save_still(f"floor-{kind}", floor_tiles(kind), sizes)
 
     # The seasons and the festive days.
-    live = festive.save_all(sys.modules[__name__], sizes)
+    festive.save_all(sys.modules[__name__], sizes)
+    save_sheets()
 
     js = [
         "// Built by tools/build-assets.py: don't edit by hand.",
-        "// Each picture's size in art pixels; files are assets/<name>@4x / @6x.",
+        "// Each picture's size in art pixels (one frame's). Files are assets/<name>@4x / @6x, or",
+        "// for what is in FRAMES its sheet's, assets/<sheet>, a person's assets/<person>-<sheet>.",
         f"export const SIZE = {json.dumps(sizes, separators=(',', ':'))};",
-        "// Drawn as a strip of frames (SIZE is one frame's), by name or, for people, by",
-        "// animation: [frames, ms for one round].",
+        "// Flipped by loops, by name or, for people, by animation: [frames, ms for one round].",
         f"export const STRIPS = {json.dumps(STRIPS, separators=(',', ':'))};",
-        f"export const STRIP_GAP = {STRIP_GAP};",
+        "// Animated by frames.js, by name or, for people, by animation: [the order of its",
+        "// frames, ms each, how many frames].",
+        f"export const ANIMS = {json.dumps(ANIMS, separators=(',', ':'))};",
+        "// On a sheet, by name or, for people, by animation: [the sheet, [x, y] of each frame].",
+        f"export const FRAMES = {json.dumps(FRAMES, separators=(',', ':'))};",
+        "// The sheets' sizes.",
+        f"export const SHEET_SIZE = {json.dumps(SHEET_SIZE, separators=(',', ':'))};",
+        "// How far down the head is in each frame of a nod, for the hat on it.",
+        f"export const NOD = {json.dumps(nod())};",
+        "// Repeated in its file: [times across, times down] (SIZE is one's). For main.js's tiles().",
+        f"export const SHEETS = {json.dumps(SHEETS, separators=(',', ':'))};",
         f"export const OUTFITS = {json.dumps(list(C.OUTFITS))};",
         f"export const PEOPLE_PER_OUTFIT = {PEOPLE_PER_OUTFIT};",
         f"export const SCALES = {json.dumps(list(SCALES))};",
-        "// The festive pictures that are animated, and the festive hats that fit each",
-        "// outfit's people, by their number (hats_that_fit in tools/festive.py).",
-        f"export const FESTIVE_LIVE = {json.dumps(live)};",
+        "// The festive hats that fit each outfit's people, by their number (hats_that_fit in",
+        "// tools/festive.py).",
         f"export const HATS_FIT = {json.dumps(hats_fit, separators=(',', ':'))};",
         "// Who each outfit's people are (for reading, not used by the mod).",
         f"export const CAST = {json.dumps(cast, indent=2)};",

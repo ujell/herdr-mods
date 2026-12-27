@@ -65,6 +65,13 @@ FACES = {
     # The mouth's corners down; the same with the eyes shut.
     "sad": {11: "...ssrrsssmmsssrrss...", 12: ".........m..m........."},
     "slump": {9: ".......ss....ss.......", 12: ".........m..m........."},
+    # Tired: the lids half down, the mouth's corners too. A yawn, half and wide open.
+    "tired": {9: ".......SS....SS.......", 12: ".........m..m........."},
+    "yawn1": {9: ".......ss....ss.......", 12: "..........mm.........."},
+    "yawn2": {9: ".......ss....ss.......", 11: ".........mmmm.........", 12: ".........meem.........",
+              13: ".........mmmm........."},
+    # Wide awake again.
+    "startled": {8: ".......ee....ee.......", 11: "..........mm..........", 12: "..........mm.........."},
     # The laptop blew up: eyes wide, then only puzzled, with soot on the face.
     "shock": {8: "......wwww..wwww......", 9: "......weew..weew......", 10: "......weew..weew......",
               11: "....xxs...mm...sxx....", 12: "....xxx...mm....xx....", 13: "......x.........x....."},
@@ -242,6 +249,37 @@ ARMS = {
         ".cC...",
         "..cC..",
     ], -3, -15),
+    # The hand beside the open mouth; the fist at an eye, then a pixel further in.
+    "to_mouth": ([
+        "....ss",
+        "....ss",
+        "...cC.",
+        "..cC..",
+        ".cC...",
+        "cC....",
+    ], 0, -6),
+    "to_eye": ([
+        "...sss",
+        "...sss",
+        "...cC.",
+        "..cC..",
+        "..cC..",
+        ".cC...",
+        ".cC...",
+        "cC....",
+        "cC....",
+    ], 0, -9),
+    "to_eye2": ([
+        "....sss",
+        "....sss",
+        "...cC..",
+        "..cC...",
+        "..cC...",
+        ".cC....",
+        ".cC....",
+        "cC.....",
+        "cC.....",
+    ], 0, -9),
     # The forearm flat on the desk, beside a head that lies on it.
     "flat": ([
         ".cc",
@@ -371,6 +409,28 @@ ANIMATIONS = {
     "shock": (90, [{"face": "shock", "arm_l": "up", "arm_r": "up", "head": (d, 0)} for d in (0, 1, 0, -1)]),
     "scratch": (260, [{"face": "soot", "arm_r": a, "bob": b} for a, b in (
         ("scratch", 0), ("scratch2", 0), ("scratch", 0), ("scratch2", 0), ("scratch", 1), ("scratch", 1))]),
+    # The quota runs low (quota.js): heavy lids and slow breaths; and now and then, each three
+    # seconds long, a stretch with the eyes shut, a yawn, rubbing an eye, or nodding off: the
+    # head sinks, and jerks up again.
+    "tired": (500, [{"face": f, "bob": b, "head": (0, 1)} for f, b in (
+        ("tired", 0), ("tired", 0), ("tired", 1), ("blink", 1), ("blink", 1), ("tired", 0))]),
+    "stretch": (500, [
+        {"arm_l": "up_near", "arm_r": "up_near", "face": "blink"}, {"arm_l": "up", "arm_r": "up", "face": "yawn1"},
+        {"arm_l": "up_far", "arm_r": "up_far", "face": "yawn1"}, {"arm_l": "up_far", "arm_r": "up_far", "face": "yawn1", "head": (1, 0)},
+        {"arm_l": "up", "arm_r": "up", "face": "blink"}, {"bob": 1},
+    ]),
+    "yawn": (500, [
+        {"face": "yawn1"}, {"face": "yawn2", "arm_r": "to_mouth"}, {"face": "yawn2", "arm_r": "to_mouth", "bob": 1},
+        {"face": "yawn2", "arm_r": "to_mouth", "bob": 1}, {"face": "yawn1", "arm_r": "to_mouth"}, {"face": "blink", "bob": 1},
+    ]),
+    "rub": (500, [
+        {"face": "tired", "arm_l": "to_eye"}, {"face": "tired", "arm_l": "to_eye2"}, {"face": "tired", "arm_l": "to_eye"},
+        {"face": "tired", "arm_l": "to_eye2"}, {"face": "tired", "arm_l": "to_eye"}, {"face": "blink"},
+    ]),
+    "nod": (500, [
+        {"face": "tired", "head": (0, 1)}, {"face": "blink", "head": (0, 2)}, {"face": "blink", "head": (0, 3), "bob": 1},
+        {"face": "blink", "head": (0, 4), "bob": 1}, {"face": "startled"}, {"face": "tired"},
+    ]),
     # Walking off with the head down.
     "trudge": (190, [
         {"legs": "walk1", "bob": 1, "head": (0, 1), "face": "sad"}, {"head": (0, 1), "face": "sad"},

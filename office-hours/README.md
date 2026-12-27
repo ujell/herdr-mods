@@ -34,6 +34,24 @@ It follows your sun, your weather and the calendar:
 
   ![Three desks: a head on the desk under an empty battery, a laptop blowing up, and an agent with soot on its face scratching its head; a fourth agent drinks coffee under a rain cloud](../docs/office-errors.png)
 
+- The sticker on a desk is also a bar of what is left of the agent's quota, and the
+  less there is, the more tired the agent gets at work:
+
+  ![Six agents at their desks with ever emptier bars: awake, stretching, yawning, rubbing an eye, nodding off, and worn out under an empty battery](../docs/office-quota.png)
+
+  | Left | At work |
+  |---|---|
+  | over 75% | wide awake |
+  | 75% or less | a stretch every minute |
+  | 50% or less | a yawn or a stretch every half minute |
+  | 25% or less | heavy lids; yawns and rubs an eye every 18 seconds |
+  | 10% or less | nods off, drinks coffee or yawns every 9 seconds |
+  | nothing | nods off again and again, under an empty battery |
+
+  When the quota starts over, they stretch and cheer. Waving for you, being done and
+  waiting on a command always come first. Hover the sticker for each limit and when it
+  resets. A Claude Code or Codex agent that is idle with nothing left puts its head on
+  the desk and walks off under a rain cloud. See [Quota](#quota) for whose is known.
 - Idle agents get up and walk along the corridor at the front to the waiting
   room, with a tag in their space's color. It grows with them: a sofa (where
   they chat, or doze when alone), a coffee machine, a snack machine, a nap
@@ -179,6 +197,23 @@ A sticker on each desk names who provides the
 model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
 full model).
 
+### Quota
+
+The bar shows the limit with the least left, of Claude's five hours and week for
+example. It comes from the shared `agents.quota` key that ujell core writes, for
+agents on this computer:
+
+| Agent | Whose quota |
+|---|---|
+| Claude Code | your Claude subscription's |
+| Codex | your ChatGPT subscription's, as its newest session last heard it |
+| OpenCode with a `github-copilot` model | Copilot's month |
+
+For any other agent, and those on other machines, it isn't known, and the sticker
+stays plain. So it does once a limit has started over, until there is a new reading.
+Agents on one subscription share its quota, so all of them tire, but not in step.
+A demo agent can give its `quota`, the percentage left.
+
 ## Install
 
 What is needed:
@@ -188,6 +223,9 @@ What is needed:
 | The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
 | Git lamps, and OpenCode's subagents, errors and model outfits | [ujell core](../ujell-core/README.md) in the layout; without it there are no lamps, and OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
 | Claude Code's subagents and background commands | ujell core, and the [five hooks in Claude's settings](../spaces-extended/README.md#claude-codes-subagents) that come with Spaces extended, on each machine Claude runs on; without them these screens and racks never appear, and nothing says so |
+| Claude's quota | ujell core, and the Claude Code status line of Herdr's Agent Usage (its settings, Subscriptions, Claude Code statusline), on this computer; without it Claude's stickers stay plain. If Herdr's sidebar shows Claude's limits, it's there already |
+| Copilot's quota | ujell core, and Herdr's Agent Usage in the layout; without it these stickers stay plain |
+| Codex's quota | ujell core; on Windows it runs PowerShell |
 
 Only the first row is a must. From the root of the checkout, run the commands for
 your OS. They stop if the mod is already installed.
@@ -195,7 +233,7 @@ your OS. They stop if the mod is already installed.
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/claude.js office-hours/festive.js office-hours/trouble.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
+test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/claude.js office-hours/festive.js office-hours/frames.js office-hours/quota.js office-hours/trouble.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
 ```
 
 **Windows (PowerShell)**
@@ -204,7 +242,7 @@ test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-hours"
 if (Test-Path $dest) { throw "office-hours is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\claude.js, office-hours\festive.js, office-hours\trouble.js -Destination $dest
+Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\claude.js, office-hours\festive.js, office-hours\frames.js, office-hours\quota.js, office-hours\trouble.js -Destination $dest
 Copy-Item office-hours\assets -Destination $dest -Recurse
 ```
 
@@ -271,6 +309,13 @@ online).
 ```json
 "props": { "location": { "lat": 48.1, "lon": 11.6 } }
 ```
+
+### Animations
+
+Almost everything moves in steps, up to four a second, also while you work in
+another app, but not while Herdr's window can't be seen; only people and animals
+crossing the scene and agents waving are native loops. That keeps the office
+light: on one Mac it takes about 4% of a processor core.
 
 ### Seasons and festive days
 
@@ -351,8 +396,7 @@ Everything is drawn as text grids in Python: people in `tools/characters.py`
 (layers for legs, torso and outfit, head with face and identity, and arms, so a
 new animation is drawn once for everyone), furniture in
 `tools/build-assets.py`, seasons and decorations in `tools/festive.py`. To
-rebuild `assets/` and `assets.js` after changing them (Python 3 with Pillow,
-WebP support included):
+rebuild `assets/` and `assets.js` after changing them (Python 3 with Pillow):
 
 ```sh
 python3 office-hours/tools/build-assets.py
@@ -361,18 +405,37 @@ python3 office-hours/tools/build-assets.py
 Each picture is written at 4x and 6x, so it is drawn pixel for pixel at 2 or 3
 px per art pixel on a 2x display.
 
-Herdr stops animated pictures while its window isn't focused. Whatever moves
-across the scene (people walking or running, the janitor, the dog, the cat,
-birds, butterflies) and agents waving for you are strips of two or three frames
-instead, flipped by native loops (`save_strip` in `build-assets.py`, `figure` in
-`main.js`), so they go on while you work in another app. A loop swings back and
-forth, so a strip can only play 0 1 or 0 1 2 1. The rest stands still then, on
-purpose: a loop keeps the window drawing as long as it shows.
+Each redraw of a mod redraws Herdr's whole window, so what counts is how often:
+
+- An animated image file (WebP, GIF), even a tiny one, has Herdr draw at the
+  screen's full rate while its window is focused, and stands still otherwise. So
+  there are none: an animation's frames are in a still picture (`save_anim` in
+  `build-assets.py`), of which `picture()` in `main.js` shows the next one up to
+  four times a second (`frames.js`).
+- A native loop draws some 30 times a second, focused or not. Whatever moves
+  across the scene (people walking or running, the janitor, the dog, the cat,
+  birds, butterflies) and agents waving for you are two or three frames flipped by
+  loops (`save_strip`, `figure()`), as they're soon over. A loop swings back and
+  forth, so it can only play 0 1 or 0 1 2 1.
+- What is there for hours may be neither. The clouds and the Zs over a sleeper
+  move one step twice a second (`BEAT_MS`), and butterflies sit in the grass
+  between flights.
+
+The frames of several animations are together on a sheet, each different one once:
+a person has one for work, for being weary, for a break and for trouble, and things
+that are used together share one (`PEOPLE_SHEETS` and `THING_SHEETS` in
+`build-assets.py`; `FRAMES` in `assets.js` says where each frame is). Draw whatever
+may be on a sheet with `picture()` or `img()`, and what loops flip with `figure()`.
+A sheet is loaded as a whole, so put on it only what is needed at the same time.
+
+Nothing steps while the window can't be seen. Every picture drawn costs time in
+each frame too: the ones repeated over an area (grass, fence, floors, bricks,
+rain, snow) are in their file several times over (`SHEETS` in `build-assets.py`).
 
 ## Verify
 
-Run `node --test` from this folder for the dates and decorations, and from the root
-of the checkout:
+Run `node --test` from this folder for the dates, decorations, pictures and quota, and from
+the root of the checkout:
 
 ```sh
 herdr-app check office-hours

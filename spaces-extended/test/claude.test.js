@@ -37,6 +37,36 @@ test("a subagent that stops brings back the lost labels of the others", () => {
   assert.deepEqual(changes(event("SubagentStop", { agent_id: "a1", background_tasks }), {}), [`${key("a2")}=${label("subagent", "Fix it")}`]);
 });
 
+const call = (name, command, more = {}) => event(name, { tool_name: "Bash", tool_use_id: "toolu_1", tool_input: { command, description: "Review it", ...more } });
+const RUN = "opencode run --agent reviewer 'secret prompt'";
+const run = key("run-toolu_1");
+
+test("an OpenCode run is a subagent from its start until its command is over", () => {
+  assert.deepEqual(changes(call("PreToolUse", RUN), {}), [`${run}=${label("subagent", "Review it")}`]);
+  assert.deepEqual(changes(call("PreToolUse", RUN, { description: undefined }), {}), [`${run}=${label("subagent", "OpenCode")}`]);
+  const labels = { [run]: label("subagent", "Review it"), [key("a1")]: "{}" };
+  assert.deepEqual(changes(call("PostToolUse", RUN), labels), [`${run}=`]);
+  assert.deepEqual(changes(call("PostToolUseFailure", RUN), labels), [`${run}=`]);
+});
+
+test("an OpenCode run in the background stays, and goes by its task from the turn's end", () => {
+  const labels = { [run]: label("subagent", "Review it") };
+  assert.deepEqual(changes(call("PostToolUse", RUN, { run_in_background: true }), labels), []);
+  assert.deepEqual(changes({ ...call("PostToolUse", RUN), tool_response: { backgroundTaskId: "b1" } }, labels), []);
+  const background_tasks = [{ id: "b1", type: "shell", status: "running", description: "Review it", command: RUN }];
+  const moved = [`${run}=`, `${key("b1")}=${label("subagent", "Review it")}`];
+  assert.deepEqual(changes(event("Stop", { background_tasks }), labels), moved);
+  assert.deepEqual(changes(event("SubagentStop", { agent_id: "a1", background_tasks }), labels), moved);
+  // One that Claude waits for isn't among its background tasks.
+  assert.deepEqual(changes(event("SubagentStop", { agent_id: "a1", background_tasks: [] }), labels), []);
+});
+
+test("only a command that runs OpenCode counts as a run", () => {
+  const seen = (command) => changes(call("PreToolUse", command), {}).length > 0;
+  for (const c of ["opencode run", "cd /a && opencode run x", "A=1 opencode run x", "/opt/bin/opencode run x", "\"C:\\bin\\opencode.exe\" run x", "echo hi\nopencode run x"]) assert.ok(seen(c), c);
+  for (const c of ["opencode serve", "opencode running", "echo opencode run", "grep 'opencode run' a", "myopencode run", undefined]) assert.ok(!seen(c), c);
+});
+
 test("a compaction keeps the labels: the subagents still run", () => {
   assert.deepEqual(changes(event("SessionStart", { source: "compact" }), { [key("a1")]: "{}" }), []);
 });

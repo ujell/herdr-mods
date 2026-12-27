@@ -13,6 +13,11 @@ const TITLE = 80; // characters of a title kept in a label
 const OVER = new Set(["completed", "failed", "killed", "stopped", "cancelled"]); // statuses of tasks that ended
 const safe = (id) => String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "");
 
+// `opencode run …` as a command of its own in a command line, under any path: an agent
+// at work, though Claude only knows it as a shell command.
+const RUN = /(?:^|[;&|(`\n])\s*(?:\w+=\S*\s+)*["']?(?:[^\s;&|()`"']*[/\\])?opencode(?:\.exe|\.cmd)?["']?\s+run(?=\s|$)/;
+const isRun = (command) => typeof command === "string" && RUN.test(command);
+
 // The changes ("key=value", "key=" removes) an event makes to a terminal's labels.
 export function changes(event, labels) {
   const own = `${PREFIX}${safe(event.session_id).slice(0, 8)}.`;
@@ -30,15 +35,28 @@ export function changes(event, labels) {
   const sync = (ended) => {
     if (!Array.isArray(event.background_tasks)) return false;
     next = event.background_tasks.filter((b) => !OVER.has(b.status) && b.id !== ended)
-      .map((b) => set(b.id, String(b.type || "task"), b.description || b.name || b.agent_type));
+      .map((b) => (isRun(b.command) ? set(b.id, "subagent", b.description || "OpenCode")
+        : set(b.id, String(b.type || "task"), b.description || b.name || b.agent_type)));
     gone = mine;
     return true;
   };
+  // An OpenCode run Claude started in this turn, by its tool call: its task id, if it gets
+  // one, is only told later.
+  const input = event.tool_input ?? {};
+  const run = `run-${event.tool_use_id}`;
   switch (event.hook_event_name) {
     // Its type, until the turn's end tells its description.
     case "SubagentStart": next = [set(event.agent_id, "subagent", event.agent_type)]; break;
     // Claude still lists the stopping one. The others' labels come back if they got lost.
-    case "SubagentStop": if (!sync(event.agent_id)) gone = [key(event.agent_id)]; break;
+    // An OpenCode run Claude is waiting for isn't in its list, so it stays.
+    case "SubagentStop":
+      if (sync(event.agent_id)) gone = mine.filter((k) => !k.startsWith(key("run-")) || next.some(([, v]) => v === labels[k]));
+      else gone = [key(event.agent_id)];
+      break;
+    case "PreToolUse": if (isRun(input.command)) next = [set(run, "subagent", input.description || "OpenCode")]; break;
+    // In the background, the command goes on after its tool call: the turn's end tells.
+    case "PostToolUse": if (!input.run_in_background && !event.tool_response?.backgroundTaskId) gone = [key(run)]; break;
+    case "PostToolUseFailure": gone = [key(run)]; break;
     case "Stop": sync(); break;
     // A session that crashed here left its labels behind. After a compaction it's the
     // same session, with its subagents still running.

@@ -871,17 +871,15 @@ def floor_powder():
 
 
 def save_all(art, sizes):
-    """Writes every picture; returns the names of the animated ones."""
+    """Writes every picture."""
     global A
     A = art
-    live = []
 
     def still(name, im):
         art.save_still(name, im, sizes)
 
     def anim(name, draw, n=2, ms=320):
         art.save_anim(name, [draw(f) for f in range(n)], ms, sizes)
-        live.append(name)
 
     for name in HATS:
         still(f"f-hat-{name}", hat(name))
@@ -1025,7 +1023,6 @@ def save_all(art, sizes):
     flip = lambda im: im.transpose(Image.FLIP_LEFT_RIGHT)
     for side, turn in (("r", lambda im: im), ("l", flip)):
         art.save_anim(f"black-cat-{side}", [turn(black(art.cat(p))) for p in "aaaabbbb"], 500, sizes)
-        live.append(f"black-cat-{side}")
         art.save_strip(f"black-cat-walk-{side}", [turn(black(art.cat_walk(p))) for p in "ab"], 200, sizes)
     still("black-cat-sleep", black(art.cat("sleep")))
 
@@ -1037,4 +1034,3 @@ def save_all(art, sizes):
     # What the janitor carries.
     still("f-sack", Pic(12, 11).disc(0, 2, 12, 9, "#a8743a").rect(4, 0, 5, 3, "#c08a4c").out())
     still("f-drum", Pic(11, 8).disc(0, 0, 11, 8, "#f4ead4").rect(3, 0, 5, 8, TR).rect(3, 0, 1, 8, GOLD).rect(7, 0, 1, 8, GOLD).out())
-    return live

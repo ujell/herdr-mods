@@ -56,6 +56,15 @@ test("an error from before the office opened, or seen from the sofa, is only a c
   assert.equal(t.error(idle).kind, "limit");
 });
 
+test("the cloud goes when the quota starts over, without a new turn", () => {
+  const t = new Troubles(), idle = (error) => agent("idle", 2, { app: "claude-code", error });
+  t.look([agent("working", 1, { app: "claude-code" })], undefined, desk, START);
+  t.look([idle({ kind: "limit", message: "out of quota", at: 1 })], undefined, desk, START);
+  assert.equal(t.pose(idle(), START), "slump");
+  t.look([idle(null)], undefined, away, START + 60000);
+  assert.equal(t.error(idle()), null);
+});
+
 test("looking at a done agent doesn't act it out again; working clears it", () => {
   const t = new Troubles();
   t.look([agent("working", 1)], {}, desk, START);

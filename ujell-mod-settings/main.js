@@ -11,8 +11,8 @@ import {
   theme, window as app, writeTextFile,
 } from "herdr";
 import {
-  CORE, MODS, NEEDS_CORE, REPLACES, USES_CORE, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, propsOf, readDecorations, readHost,
-  readLocation, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
+  CORE, MODS, MOVE_MS, NEEDS_CORE, REPLACES, USES_CORE, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, propsOf, readDecorations,
+  readHost, readLocation, readMoves, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
 } from "./model.js";
 
 const WELCOMED = "ujell-mod-settings.welcomed", KEPT = "ujell-mod-settings.kept";
@@ -52,6 +52,8 @@ export default class ModSettings extends View {
     this.token = false;
     this.installed = new Set();
     this.outfits = [];
+    this.moves = readMoves(null); // how the office's people move
+    this.ticks = 0;
     this.outfit = "scarf";
     this.decorations = { days: [], extras: [] }; // what the installed office can put up
     this.errors = {}; // field or setting -> text
@@ -66,6 +68,12 @@ export default class ModSettings extends View {
     cx.spawn(async (cx) => { await this.load(); cx.notify(); });
     // Follows edits made elsewhere, and a layout switch.
     cx.timer.every(3000, (cx) => cx.spawn(async (cx) => { if (await this.load()) cx.notify(); }));
+    // The office's people move on the two tabs that show them.
+    cx.timer.every(MOVE_MS, (cx) => {
+      if (!["welcome", "office-hours"].includes(this.page) || !this.outfits.length || app()?.visible === false) return;
+      this.ticks += 1;
+      cx.notify();
+    });
     // ujell-mod-settings.goto:<tab> and ujell-mod-settings.close, for keys.json.
     cx.spawn(async (cx) => {
       for (;;) {
@@ -103,7 +111,9 @@ export default class ModSettings extends View {
     // Only whether there is a token is kept, never the text.
     this.token = hasToken(await readTextFile(secretsFile()).catch(() => null));
     if (!this.outfits.length && this.installed.has("office-hours")) {
-      const list = /OUTFITS = (\[[^\]]*\])/.exec(await readTextFile(`${appHome()}/mods/office-hours/assets.js`).catch(() => "") ?? "");
+      const text = await readTextFile(`${appHome()}/mods/office-hours/assets.js`).catch(() => "") ?? "";
+      const list = /OUTFITS = (\[[^\]]*\])/.exec(text);
+      this.moves = readMoves(text);
       try { this.outfits = JSON.parse(list?.[1] ?? "[]"); } catch { this.outfits = []; }
       this.decorations = readDecorations(await readTextFile(`${appHome()}/mods/office-hours/calendar.js`).catch(() => null));
     }
@@ -400,8 +410,12 @@ export default class ModSettings extends View {
   }
 
   character(outfit, pose, scale) {
-    // The office has them at 4x and 6x. Only its .webp poses: walk, run and wave are strips of frames.
-    return image(`mods/office-hours/assets/c-${outfit}-0-${pose}@${scale > 2 ? 6 : 4}x.webp`).w(26 * scale).h(28 * scale).flex_none();
+    // The office has them at 4x and 6x, the frames of several poses on one sheet.
+    const box = div().relative().w(26 * scale).h(28 * scale).flex_none().overflow_hidden();
+    const part = partAt(this.moves, pose, this.ticks);
+    if (!part) return box; // not read yet
+    return box.child(image(`mods/office-hours/assets/c-${outfit}-0-${part.sheet}@${scale > 2 ? 6 : 4}x.png`).absolute()
+      .left(-part.x * scale).top(-part.y * scale).w(part.w * scale).h(part.h * scale));
   }
 
   status(mod) {

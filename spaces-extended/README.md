@@ -30,8 +30,9 @@ Under each space, the panel adds:
 - **what Claude Code has running besides its own turn**, under its agent, once
   you [add the hook](#claude-codes-subagents): subagents and workflows with a
   spinner, which count their agent as working, and background commands with a
-  small "shell" instead, as one may be a server left running. After five, the
-  rest are a number. Click one to focus its agent; they run inside Claude, so
+  small "shell" instead, as one may be a server left running. An
+  [OpenCode run](#opencode-runs-that-claude-starts) that Claude started counts as a
+  subagent. After five, the rest are a number. Click one to focus its agent; they run inside Claude, so
   they have no tab of their own.
 
 The last two, OpenCode's models and [past conversations](#past-conversations) come
@@ -78,6 +79,7 @@ What is needed:
 | OpenCode's subagents and models | [ujell core](../ujell-core/README.md) in the layout, and OpenCode V2 |
 | Past conversations | [ujell core](../ujell-core/README.md) in the layout; without it there is no clock |
 | Claude Code's subagents and background commands | [ujell core](../ujell-core/README.md) in the layout, and **[five hooks in Claude's settings](#claude-codes-subagents)**, on each machine Claude runs on, with `node` and `hc` on its PATH. Copying the mod isn't enough: without the hooks these rows never appear, and nothing says so. |
+| OpenCode runs that Claude Code starts (`opencode run`), while Claude is in its turn | The row above, and **[three more hooks](#opencode-runs-that-claude-starts)**. Without them a run shows only if it's still going in the background when Claude's turn ends. |
 
 Only the first row is a must. Without the core, OpenCode, Claude Code or the hooks, the
 panel works as usual and leaves out the rows it has nothing for.
@@ -152,6 +154,23 @@ find the file (or `node`), though it keeps working. Limits:
   too.
 
 The settings panel doesn't set this up: it would have to edit Claude's settings.
+
+### OpenCode runs that Claude starts
+
+When Claude hands work to OpenCode with `opencode run`, OpenCode has no terminal of
+its own and no parent session, and to Claude it's a shell command. The hook lists it
+as a subagent under the Claude that started it, by the description Claude gave the
+command. To see it as soon as it starts, add these three to the hooks above:
+
+```json
+"PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "if": "Bash(opencode run *)", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-extended/claude-hook.mjs"], "timeout": 10 }] }],
+"PostToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "if": "Bash(opencode run *)", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-extended/claude-hook.mjs"], "timeout": 10 }] }],
+"PostToolUseFailure": [{ "matcher": "Bash", "hooks": [{ "type": "command", "if": "Bash(opencode run *)", "command": "node", "args": ["/home/user/.config/herdr-app/mods/spaces-extended/claude-hook.mjs"], "timeout": 10 }] }]
+```
+
+`if` keeps the hook from starting for Claude's other commands. If a run is interrupted
+or not permitted, or ends in the background during Claude's turn, its row goes when
+Claude's next turn ends. A run started by a script isn't recognized.
 
 ## Verify
 

@@ -21,7 +21,7 @@ export const NEEDS_CORE = ["where-was-i"];
 export const USES_CORE = {
   "spaces-extended": "OpenCode's subagents and models, what Claude Code runs, and past conversations.",
   "quick-answer": "One line for an OpenCode agent and its subagents, not one for each of their tabs.",
-  "office-hours": "Git lamps, screens and racks for what an agent runs, and OpenCode's models, errors and tokens.",
+  "office-hours": "Git lamps, screens and racks for what an agent runs, and OpenCode's models, errors and tokens; how much quota is left.",
 };
 export const wantsCore = (mod) => NEEDS_CORE.includes(mod) || mod in USES_CORE;
 
@@ -256,6 +256,26 @@ export function readDecorations(text) {
     }
   };
   return { days: list("OCCASIONS"), extras: list("EXTRAS") };
+}
+
+// How the office's people move, out of the text of its assets.js, for partAt.
+export function readMoves(text) {
+  const read = (name) => JSON.parse(new RegExp(`const ${name} = (\\{[^;]*\\});`).exec(text)[1]);
+  try {
+    return { anims: read("ANIMS"), frames: read("FRAMES"), sizes: read("SHEET_SIZE") };
+  } catch {
+    return { anims: {}, frames: {}, sizes: {} };
+  }
+}
+
+// What of which sheet shows a pose after so many ticks (as the office's frames.js does it):
+// { sheet, x, y, w, h }, or null when that isn't known.
+export const MOVE_MS = 250;
+export function partAt({ anims, frames, sizes }, pose, ticks) {
+  if (!anims[pose] || !frames[pose]) return null;
+  const [order, ms] = anims[pose], [sheet, at] = frames[pose];
+  const spot = at[order[Math.floor(ticks / Math.max(1, Math.round(ms / MOVE_MS))) % order.length]], size = sizes[sheet];
+  return spot && size ? { sheet, x: spot[0], y: spot[1], w: size[0], h: size[1] } : null;
 }
 
 // The ids that are off, with `ids` turned on or off. Everything is on until it's in the list.
