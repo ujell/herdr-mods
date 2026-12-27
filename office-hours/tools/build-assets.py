@@ -437,21 +437,22 @@ def old_alert():
 
 # The whiteboard with today's numbers (main.js writes them on it), and what stands before each.
 def whiteboard():
-    grid = ["w" * 36] * 11 + ["t" * 36]
+    grid = ["w" * 50] * 19 + ["t" * 50]
     im = sprite(grid, {"w": "#fdfefe", "t": "#c4cad4"})
-    for x, color in ((5, "#4a6cc0"), (10, "#e0504a"), (30, "#8a90a0")):  # two pens and a sponge
-        for d in range(3):
-            im.putpixel((x + d, 12), rgba(color))
+    for x, color in ((6, "#4a6cc0"), (12, "#e0504a"), (42, "#8a90a0")):  # two pens and a sponge
+        for d in range(4):
+            im.putpixel((x + d, 20), rgba(color))
     return im
 
 
 def today_icon(kind):
-    grid, color = {
-        "done": (["....x", "...xx", "x.xx.", "xxx..", ".x..."], "#2f8f52"),
-        "commits": (["..xxx..", "..x.x..", "xxx.xxx", "..x.x..", "..xxx.."], "#3a62b8"),
-        "waited": (["xxxxx", ".xxx.", "..x..", ".x.x.", "xxxxx"], "#c8443c"),
+    """All 7 wide: the check over who is done, the stamp for a commit, the "!" over who waits."""
+    grid = {
+        "done": [".....gg", "....ggg", "gg.ggg.", "ggggg..", ".ggg..."],
+        "commits": ["..hhh..", "..hhh..", "...h...", ".iiiii.", ".iiiii."],
+        "waited": ["...rr..", "...rr..", "...rr..", ".......", "...rr.."],
     }[kind]
-    return sprite(grid, {"x": color}, outline=False)
+    return sprite(grid, {"g": "#3aa05a", "h": "#a8744a", "i": "#3a62b8", "r": "#e0504a"}, outline=False)
 
 
 # A commit's paper on the desk, blank and then stamped, in step with the "stamp" pose; the

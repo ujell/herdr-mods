@@ -103,7 +103,9 @@ const GIT_EVERY = 15000;     // how often the folders are looked at
 const GIT_DEMO = { clean: {}, changes: { changes: 3 }, ahead: { ahead: 2 }, behind: { behind: 1 }, conflict: { conflicts: 1, changes: 1 } };
 // The whiteboard with today's numbers (today.js), left of the waiting room's first lamp.
 const BOARD_X = 3;
-const LAMP_FROM = BOARD_X + 38 + 9; // so that lamp hangs no nearer than this
+const BOARD_Y = -6;          // under a garland, over the heads
+const LAMP_FROM = BOARD_X + 52 + 9; // so that lamp hangs no nearer than this,
+const WAIT_MIN = 108;        // and the room is wide enough for its plate too
 const COUNT_EVERY = 4;       // ticks between two looks at whose turn or wait ended
 const PARCELS_MAX = 3;       // desks the courier still has to go to; more pushes at once are one too many
 // Gardens between the other machines' offices, when there's room: at most this wide.
@@ -913,7 +915,7 @@ export default class OfficeRooms extends View {
       sx += st.w + 8;
     }
     // Room for the stations and a plant.
-    const waitMin = sx - waitX + 20;
+    const waitMin = Math.max(WAIT_MIN, sx - waitX + 20);
     // Then, behind a brick wall each, the other machines' offices: a hall, then a
     // room per space with someone at work (or one dark room).
     const buildings = [];
@@ -2070,36 +2072,37 @@ export default class OfficeRooms extends View {
     const waitOff = lit && !waitingUsed;
     if (waitOff) veils.push(div().absolute().left(lay.waitX * S).top(0).w(waitW * S).h(this.oy + ROOM_FLOOR * S).bg("#0c1028a8"));
     // The whiteboard: what was finished and committed today, and how long agents waited for you.
-    // Over the dark and the day's lights, like the plates, as it's of use when everyone is at work.
+    // On the wall, behind the people and decorations, and as dark as the room with the lights off.
     const lampX = lay.waitX + Math.max(LAMP_FROM, Math.min(waitW / 2, 60));
     const waitingNow = list.filter((a) => a.status === "blocked" && (!a.address.startsWith("demo/") || a.waited)).map((a) => ({ space: a.space, since: now - waits.waited(a, now) }));
     const made = demo().today;
     const sums = made ? { done: made.done ?? 0, commits: made.commits ?? 0, waited: (made.waited ?? 0) * 60000, spaces: [] } : totals(record(shared(TODAY), now), waitingNow, now);
     const [boardW, boardH] = SIZE.whiteboard;
+    const boardEnd = lay.waitX + BOARD_X + boardW;
     const names = new Map([...rooms.map((r) => r.space), ...free, ...machines.flatMap((m) => [...m.rooms.map((r) => r.space), ...m.free])].map((s) => [s.id, s.name]));
     const told = (t) => [t.done && `${t.done} turn${t.done === 1 ? "" : "s"} finished`, t.commits && `${t.commits} commit${t.commits === 1 ? "" : "s"}`,
       t.waited >= 60000 && `${long(t.waited)} waiting for you`].filter(Boolean).join(", ") || "nothing yet";
     const nothing = !sums.done && !sums.commits && sums.waited < 60000;
-    const entry = (icon, text, color) => {
-      const [w, h] = SIZE[icon];
-      return div().flex().items_center().gap(S).children([
-        this.picture(icon).flex_none().w(w * S).h(h * S),
-        div().text_size(textSize).line_height(`${6 * S}px`).font_semibold().text_color(color).whitespace_nowrap().child(text),
+    const entry = (kind, value, color) => {
+      const [w, h] = SIZE[`today-${kind}`];
+      const text = (t) => div().text_size(textSize).line_height(`${6 * S}px`).font_semibold().whitespace_nowrap().child(t);
+      return div().h(6 * S).flex().items_center().gap(1.5 * S).children([
+        this.picture(`today-${kind}`).flex_none().w(w * S).h(h * S), text(kind).flex_1().text_color("#4a5262"), text(value).text_color(color),
       ]);
     };
-    over.push(this.box(lay.waitX + BOARD_X, -TOP_BAND + 1, boardW, boardH).id("whiteboard")
+    const whiteboard = this.box(lay.waitX + BOARD_X, BOARD_Y, boardW, boardH).id("whiteboard")
       .tooltip(nothing ? "Nothing on today's board yet" : `Today: ${told(sums)}${sums.spaces.map((s) => `\n${names.get(s.space) ?? "a closed space"}: ${told(s)}`).join("")}`)
       .child(this.picture("whiteboard").absolute().left(0).top(0).w(boardW * S).h(boardH * S))
-      .when(!nothing, (el) => el.child(div().absolute().left(2 * S).top(S).w((boardW - 4) * S).h(11 * S).flex().flex_col().justify_center().children([
-        div().flex().justify_between().children([entry("today-done", String(sums.done), "#2f8f52"), entry("today-commits", String(sums.commits), "#3a62b8")]),
-        entry("today-waited", short(sums.waited), "#c8443c"),
-      ]))));
+      .when(!nothing, (el) => el.child(div().absolute().left(2 * S).top(S).w((boardW - 5) * S).h(19 * S).flex().flex_col().justify_center().children([
+        entry("done", String(sums.done), "#2f8f52"), entry("commits", String(sums.commits), "#3a62b8"), entry("waited", short(sums.waited), "#c8443c"),
+      ])));
     // A ceiling lamp every 80 or so along it.
     for (let x = lampX; x < lay.waitX + waitW - 24; x += 80) lamps.push({ x, off: waitOff });
     // Its plate at the far end, by the plant, clear of the stations and the Zs.
     const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
     const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
     const waitPicX = lampX + 18;
+    back.push(whiteboard); // first, so that what decorates the room hangs before it
     // The day's garland, or what else hangs here; then the usual pictures are down.
     // With the lights off, what has lights of its own shines over the dark.
     const aglow = (name) => waitOff && shines(name);
@@ -2161,7 +2164,8 @@ export default class OfficeRooms extends View {
     // A speech bubble over a chatting sofa, its words changing by themselves.
     for (const st of lay.stations) {
       if (st.kind !== "sofa" || (onSofa[st.x] ?? 0) < 2) continue;
-      over.push(this.box(st.x + 25, 9, 30, 8).flex().items_center().justify_center().child(
+      const beside = st.x + 25 < boardEnd; // of the whiteboard
+      over.push(this.box(beside ? boardEnd + 1 : st.x + 25, 9, 30, 8).flex().items_center().when(!beside, (el) => el.justify_center()).child(
         div().px(1.5 * S).h(7 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(3 * S)
           .text_size(Math.max(9, textSize - 2)).text_color("#4a3a30").whitespace_nowrap()
           .frames(["…", "haha", "…", "no way!", "…", "same", "…", "did you see the diff?", "…", "lol"], 1400)));
@@ -2226,8 +2230,12 @@ export default class OfficeRooms extends View {
       return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-nod") ? NOD[frameAt(animOf(name), this.ticks)]
         : /-(?:trudge|tired|bored)$/.test(name) ? 1 : 0);
     };
-    // The Zs over a sleeper, rising and sinking.
-    const zs = (xu, yu) => { this.stepping = true; return this.img("zzz", xu, yu + ZZZ_STEPS[this.beat % ZZZ_STEPS.length]); };
+    // The Zs over a sleeper, rising and sinking; under the whiteboard, beside the head.
+    const zs = (xu, yu) => {
+      this.stepping = true;
+      const under = xu < boardEnd;
+      return this.img("zzz", xu + (under ? 10 : 0), (under ? BOARD_Y + boardH : yu) + ZZZ_STEPS[this.beat % ZZZ_STEPS.length]);
+    };
     const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
       ...(Object.keys(this.stamps).length || this.parcels.length || this.courier ? ["courier-walk"] : []), // and all of its sheet
