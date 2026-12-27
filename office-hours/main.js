@@ -2070,7 +2070,7 @@ export default class OfficeRooms extends View {
     const waitOff = lit && !waitingUsed;
     if (waitOff) veils.push(div().absolute().left(lay.waitX * S).top(0).w(waitW * S).h(this.oy + ROOM_FLOOR * S).bg("#0c1028a8"));
     // The whiteboard: what was finished and committed today, and how long agents waited for you.
-    // It has a light of its own, as it's of use when everyone is at work.
+    // Over the dark and the day's lights, like the plates, as it's of use when everyone is at work.
     const lampX = lay.waitX + Math.max(LAMP_FROM, Math.min(waitW / 2, 60));
     const waitingNow = list.filter((a) => a.status === "blocked" && (!a.address.startsWith("demo/") || a.waited)).map((a) => ({ space: a.space, since: now - waits.waited(a, now) }));
     const made = demo().today;
@@ -2087,7 +2087,7 @@ export default class OfficeRooms extends View {
         div().text_size(textSize).line_height(`${6 * S}px`).font_semibold().text_color(color).whitespace_nowrap().child(text),
       ]);
     };
-    glows.push(this.box(lay.waitX + BOARD_X, -TOP_BAND + 1, boardW, boardH).id("whiteboard")
+    over.push(this.box(lay.waitX + BOARD_X, -TOP_BAND + 1, boardW, boardH).id("whiteboard")
       .tooltip(nothing ? "Nothing on today's board yet" : `Today: ${told(sums)}${sums.spaces.map((s) => `\n${names.get(s.space) ?? "a closed space"}: ${told(s)}`).join("")}`)
       .child(this.picture("whiteboard").absolute().left(0).top(0).w(boardW * S).h(boardH * S))
       .when(!nothing, (el) => el.child(div().absolute().left(2 * S).top(S).w((boardW - 4) * S).h(11 * S).flex().flex_col().justify_center().children([
