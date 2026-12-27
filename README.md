@@ -227,3 +227,5 @@ Put the new names in your layout and in `keys.json`, and the new path in Claude'
 ---
 
 The pictures are drawn by the mods' own code with made-up projects and people.
+
+[MIT license](LICENSE)
