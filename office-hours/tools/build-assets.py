@@ -9,10 +9,11 @@
 # also writes office-hours/assets.js with each picture's size in art pixels, and where
 # on its sheet each frame is.
 import json
+import math
 import shutil
 import sys
 from pathlib import Path
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 import characters as C
 import festive
@@ -453,6 +454,74 @@ def today_icon(kind):
         "waited": ["...rr..", "...rr..", "...rr..", ".......", "...rr.."],
     }[kind]
     return sprite(grid, {"g": "#3aa05a", "h": "#a8744a", "i": "#3a62b8", "r": "#e0504a"}, outline=False)
+
+
+# What is written on the whiteboard, by hand with a marker: pictures, as no such font is on every
+# computer. Each stroke goes in a curve through its points, in art pixels; a letter has its
+# width first. The lines are drawn finer than art pixels, for each scale (written()).
+LETTERS = {
+    "d": (3.3, [(2.1, 2.7), (1.1, 2.3), (0.2, 3.7), (0.9, 5.2), (2.1, 4.2)], [(2.3, 0.6), (2.2, 3), (2.4, 5.2)]),
+    "o": (3.1, [(1.3, 2.2), (0.2, 3.6), (1.1, 5.2), (2.2, 3.8), (1.2, 2.2)]),
+    "n": (3.1, [(0.2, 2.3), (0.3, 5.2)], [(0.3, 3.5), (1.3, 2.3), (2.1, 3.2), (2.2, 5.2)]),
+    "e": (2.9, [(0.3, 3.8), (2.0, 3.5), (1.3, 2.2), (0.2, 3.7), (1.0, 5.2), (2.1, 4.7)]),
+    "c": (2.8, [(2.0, 2.7), (1.2, 2.2), (0.2, 3.7), (1.1, 5.2), (2.1, 4.7)]),
+    "m": (4.2, [(0.2, 2.3), (0.3, 5.2)], [(0.3, 3.4), (1.1, 2.3), (1.7, 3.2), (1.7, 5.1)],
+          [(1.7, 3.4), (2.6, 2.3), (3.2, 3.2), (3.3, 5.2)]),
+    "i": (1.5, [(0.3, 2.4), (0.4, 5.2)], [(0.4, 0.9), (0.45, 1.0)]),
+    "t": (2.6, [(0.9, 0.9), (0.8, 4.4), (1.2, 5.2), (1.8, 4.9)], [(0.0, 2.4), (1.8, 2.2)]),
+    "s": (2.4, [(1.7, 2.5), (0.9, 2.2), (0.3, 3.0), (1.0, 3.7), (1.7, 4.5), (0.9, 5.2), (0.1, 4.9)]),
+    "w": (4.0, [(0.1, 2.3), (0.8, 5.2)], [(0.8, 5.2), (1.6, 2.9)], [(1.6, 2.9), (2.4, 5.2)], [(2.4, 5.2), (3.1, 2.2)]),
+    "a": (3.2, [(2.0, 2.8), (1.1, 2.2), (0.2, 3.7), (0.9, 5.2), (2.0, 4.0)], [(2.1, 2.3), (2.1, 4.5), (2.5, 5.2)]),
+    "h": (3.1, [(0.3, 0.6), (0.3, 5.2)], [(0.3, 3.6), (1.3, 2.5), (2.1, 3.3), (2.2, 5.2)]),
+    "0": (3.4, [(1.5, 0.7), (0.3, 2.7), (1.3, 5.2), (2.6, 3.2), (1.3, 0.7)]),
+    "1": (3.4, [(0.6, 1.8), (1.7, 0.7)], [(1.7, 0.7), (1.6, 5.2)]),
+    "2": (3.4, [(0.4, 1.6), (1.5, 0.7), (2.4, 1.8), (1.4, 3.7), (0.3, 5.1)], [(0.3, 5.1), (2.7, 5.0)]),
+    "3": (3.4, [(0.4, 1.1), (1.6, 0.7), (2.2, 1.8), (1.1, 2.7)], [(1.1, 2.7), (2.5, 3.8), (1.4, 5.2), (0.3, 4.7)]),
+    "4": (3.4, [(1.3, 0.7), (0.3, 3.5)], [(0.3, 3.5), (2.8, 3.4)], [(2.1, 2.0), (2.0, 5.3)]),
+    "5": (3.4, [(2.5, 0.8), (0.7, 0.8)], [(0.7, 0.8), (0.5, 2.6)], [(0.5, 2.6), (1.7, 2.4), (2.5, 3.8), (1.5, 5.2), (0.3, 4.8)]),
+    "6": (3.4, [(2.1, 0.7), (0.7, 2.4), (0.6, 4.6), (1.7, 5.2), (2.5, 4.0), (1.6, 3.0), (0.6, 3.8)]),
+    "7": (3.4, [(0.3, 0.9), (2.6, 0.8)], [(2.6, 0.8), (1.6, 2.8), (1.1, 5.3)]),
+    "8": (3.4, [(2.2, 1.4), (1.2, 0.7), (0.6, 1.8), (2.0, 3.2), (2.4, 4.4), (1.3, 5.2), (0.4, 4.3), (1.7, 2.6), (2.2, 1.4)]),
+    "9": (3.4, [(2.4, 1.6), (1.3, 0.8), (0.4, 2.0), (1.3, 3.0), (2.4, 1.6)], [(2.4, 1.6), (2.2, 3.6), (1.6, 5.3)]),
+}
+INKS = {"done": "#2f8f52", "commits": "#3a62b8", "waited": "#c8443c"}  # as main.js names a line
+WRITTEN = {  # picture -> [what it says, its color]
+    **{f"ink-{word}": [word, "#3a4252"] for word in INKS},
+    **{f"ink-{line}-{c}": [c, color] for line, color in INKS.items() for c in "0123456789" + ("hm" if line == "waited" else "")},
+}
+
+
+def curve(points, steps=12):
+    """Points along a smooth curve through these (Catmull-Rom)."""
+    p = [points[0], *points, points[-1]]
+    out = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        for t in (i / steps for i in range(steps)):
+            out.append(tuple(0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t
+                                    + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t ** 3) for i in (0, 1)))
+    return out + [points[-1]]
+
+
+def written(name, k):
+    """A picture of WRITTEN with k image pixels per art pixel."""
+    text, color = WRITTEN[name]
+    fine = 8  # drawn this much larger, for smooth edges
+    size = (math.ceil(sum(LETTERS[c][0] for c in text) + 0.4), 6)
+    mask = Image.new("L", (size[0] * k * fine, size[1] * k * fine))
+    pen, x, r = ImageDraw.Draw(mask), 0.5, 0.42
+    for n, c in enumerate(text):
+        width, *strokes = LETTERS[c]
+        dy = (0, 0.15, -0.1)[n % 3] if len(text) > 1 else 0  # nobody writes quite level
+        for stroke in strokes:
+            line = [(x + px, py + dy) for px, py in curve(stroke)]
+            for (ax, ay), (bx, by) in zip(line, line[1:]):
+                for i in range(9):
+                    cx, cy = ax + (bx - ax) * i / 8, ay + (by - ay) * i / 8
+                    pen.ellipse([v * k * fine for v in (cx - r, cy - r, cx + r, cy + r)], fill=255)
+        x += width
+    im = Image.new("RGBA", (size[0] * k, size[1] * k), color)
+    im.putalpha(mask.resize(im.size, Image.LANCZOS))
+    return im
 
 
 # A commit's paper on the desk, blank and then stamped, in step with the "stamp" pose; the
@@ -1210,7 +1279,7 @@ THING_SHEETS = {
     # What the office always has ready.
     "s-office": ("laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "rack", "rack-busy",
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
-                 "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited"),
+                 "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN),
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
@@ -1293,7 +1362,11 @@ def save_sheets():
                 for n, f in zip(which[key], frames):
                     im.paste(f, tuple(at[n]))
             for k in SCALES:
-                scaled(im, k).save(OUT / f"{f'{who}-' if who else ''}{name}@{k}x.png", optimize=True)
+                large = scaled(im, k)
+                for key in poses:
+                    if key in WRITTEN:
+                        large.paste(written(key, k), tuple(v * k for v in at[which[key][0]]))
+                large.save(OUT / f"{f'{who}-' if who else ''}{name}@{k}x.png", optimize=True)
         for key, numbers in which.items():
             shown = numbers
             if key in ANIMS:  # each different frame once
@@ -1359,6 +1432,8 @@ def main():
     save_anim("commit-paper", [commit_paper(i > down) for i in range(len(C.ANIMATIONS["stamp"][1]))], C.ANIMATIONS["stamp"][0], sizes)
     save_still("bubble-alert-old", old_alert(), sizes)
     save_still("whiteboard", whiteboard(), sizes)
+    for name in WRITTEN:
+        save_still(name, written(name, 1), sizes)  # its size and place; save_sheets() draws it finer
     for kind in ("done", "commits", "waited"):
         save_still(f"today-{kind}", today_icon(kind), sizes)
     for name, part in (("cable", "floor"), ("cable-up", "up"), ("cable-knot", "knot")):

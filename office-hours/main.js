@@ -2083,18 +2083,18 @@ export default class OfficeRooms extends View {
     const told = (t) => [t.done && `${t.done} turn${t.done === 1 ? "" : "s"} finished`, t.commits && `${t.commits} commit${t.commits === 1 ? "" : "s"}`,
       t.waited >= 60000 && `${long(t.waited)} waiting for you`].filter(Boolean).join(", ") || "nothing yet";
     const nothing = !sums.done && !sums.commits && sums.waited < 60000;
-    const entry = (kind, value, color) => {
-      const [w, h] = SIZE[`today-${kind}`];
-      const text = (t) => div().text_size(textSize).line_height(`${6 * S}px`).font_semibold().whitespace_nowrap().child(t);
-      return div().h(6 * S).flex().items_center().gap(1.5 * S).children([
-        this.picture(`today-${kind}`).flex_none().w(w * S).h(h * S), text(kind).flex_1().text_color("#4a5262"), text(value).text_color(color),
+    // Written by hand: pictures of the words and of each digit, in the line's color.
+    const entry = (kind, value) => {
+      const pic = (name) => this.picture(name).flex_none().w(SIZE[name][0] * S).h(SIZE[name][1] * S);
+      return div().h(6 * S).flex().items_center().children([
+        pic(`today-${kind}`), div().flex_none().w(S), pic(`ink-${kind}`), div().flex_1(), ...[...value].map((c) => pic(`ink-${kind}-${c}`)),
       ]);
     };
     const whiteboard = this.box(lay.waitX + BOARD_X, BOARD_Y, boardW, boardH).id("whiteboard")
       .tooltip(nothing ? "Nothing on today's board yet" : `Today: ${told(sums)}${sums.spaces.map((s) => `\n${names.get(s.space) ?? "a closed space"}: ${told(s)}`).join("")}`)
       .child(this.picture("whiteboard").absolute().left(0).top(0).w(boardW * S).h(boardH * S))
       .when(!nothing, (el) => el.child(div().absolute().left(2 * S).top(S).w((boardW - 5) * S).h(19 * S).flex().flex_col().justify_center().children([
-        entry("done", String(sums.done), "#2f8f52"), entry("commits", String(sums.commits), "#3a62b8"), entry("waited", short(sums.waited), "#c8443c"),
+        entry("done", String(sums.done)), entry("commits", String(sums.commits)), entry("waited", short(sums.waited)),
       ])));
     // A ceiling lamp every 80 or so along it.
     for (let x = lampX; x < lay.waitX + waitW - 24; x += 80) lamps.push({ x, off: waitOff });
