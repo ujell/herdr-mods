@@ -30,6 +30,8 @@ BASE_COLORS = {
     "q": "#3a3f4a", "Q": "#e0504a", "u": "#7fe0ff",
     # Soot.
     "x": "#5e5650",
+    # A wristwatch and its face; a rubber stamp's handle and its ink.
+    "1": "#2e3440", "2": "#fff3b0", "3": "#a8744a", "4": "#d8403a",
 }
 
 # ---------------------------------------------------------------- body parts
@@ -70,6 +72,9 @@ FACES = {
     "yawn1": {9: ".......ss....ss.......", 12: "..........mm.........."},
     "yawn2": {9: ".......ss....ss.......", 11: ".........mmmm.........", 12: ".........meem.........",
               13: ".........mmmm........."},
+    # Out of patience: frowning, the mouth a line; the same, looking down at the watch.
+    "cross": {8: "......e........e......", 9: "........s....s........", 11: ".........ssss.........", 12: ".........mmmm........."},
+    "down": {9: "......ess....sse......", 11: ".......eessssee.......", 12: ".........mmmm........."},
     # Wide awake again.
     "startled": {8: ".......ee....ee.......", 11: "..........mm..........", 12: "..........mm.........."},
     # The laptop blew up: eyes wide, then only puzzled, with soot on the face.
@@ -280,6 +285,53 @@ ARMS = {
         "cC.....",
         "cC.....",
     ], 0, -9),
+    # The forearm held across the chest, a watch on the wrist; a finger of the other hand on it.
+    "watch": ([
+        "....1111..",
+        "..cc1221ss",
+        ".ccc1221ss",
+        "cCCC1111..",
+        "cC........",
+    ], 0, -2),
+    "tap": ([
+        ".....cc.",
+        "sssccCc.",
+        "s....cC.",
+        "......cC",
+    ], 0, -1),
+    # The chin in the hand, the elbow on the desk.
+    "chin": ([
+        "..eeee.",
+        ".essse.",
+        ".esssse",
+        "ecccee.",
+        "ecCe...",
+        "ecCe...",
+        "ecCe...",
+        "ecCe...",
+    ], -1, -5),
+    # A rubber stamp: held up beside the head, then brought down on the desk.
+    "stamp_up": ([
+        "333...",
+        "ssss..",
+        "ssss..",
+        ".33...",
+        "44444.",
+        ".cC...",
+        ".cC...",
+        "..cC..",
+        "..cC..",
+        "...cC.",
+        "...cC.",
+        "....cC",
+    ], -4, -11),
+    "stamp_down": ([
+        "...cC",
+        "ssscC",
+        "sss..",
+        ".33..",
+        "44444",
+    ], -4, -2),
     # The forearm flat on the desk, beside a head that lies on it.
     "flat": ([
         ".cc",
@@ -430,6 +482,24 @@ ANIMATIONS = {
     "nod": (500, [
         {"face": "tired", "head": (0, 1)}, {"face": "blink", "head": (0, 2)}, {"face": "blink", "head": (0, 3), "bob": 1},
         {"face": "blink", "head": (0, 4), "bob": 1}, {"face": "startled"}, {"face": "tired"},
+    ]),
+    # Waiting for you for long (waits.js): a look at the watch, a look at you; then the chin in
+    # the hand, a sigh now and then.
+    "watch": (500, [{"arm_l": "watch", **f} for f in (
+        {"face": "down"}, {"face": "down"}, {"face": "down", "arm_r": "tap"}, {"face": "down"},
+        {"face": "down", "arm_r": "tap"}, {"face": "cross"}, {"face": "cross"}, {"face": "cross", "bob": 1},
+    )]),
+    "bored": (500, [{"arm_l": "chin", "head": (-1, 1), **f} for f in (
+        {"face": "tired"}, {"face": "tired"}, {"face": "tired"}, {"face": "blink"}, {"face": "tired"}, {"face": "tired"},
+        {"face": "cross"}, {"face": "cross"}, {"face": "cross"}, {"face": "yawn1"}, {"face": "yawn1"}, {"face": "blink"},
+    )]),
+    # A glare at whoever works in the same folder, to either side.
+    "glarel": (500, [{"face": "cross", "head": (-x, 0), "bob": b} for x, b in ((1, 0), (2, 0), (2, 0), (2, 1), (2, 1), (1, 0))]),
+    "glarer": (500, [{"face": "cross", "head": (x, 0), "bob": b} for x, b in ((1, 0), (2, 0), (2, 0), (2, 1), (2, 1), (1, 0))]),
+    # A commit: the stamp goes up, comes down on the paper beside the laptop, and that's that.
+    "stamp": (250, [
+        {}, {"arm_r": "stamp_up"}, {"arm_r": "stamp_up"}, {"arm_r": "stamp_up"}, {"arm_r": "stamp_down", "bob": 1}, {"arm_r": "stamp_down", "bob": 1},
+        {"arm_r": "stamp_down", "bob": 1}, {"arm_r": "stamp_up", "face": "talk"}, {"face": "talk"}, {"face": "talk"}, {"face": "blink"}, {},
     ]),
     # Walking off with the head down.
     "trudge": (190, [
@@ -855,6 +925,14 @@ JANITOR = {
              2: ".......cDccccDc.......",
              3: ".......cccDDccc......."},
 }
+
+# The courier's, who picks up what was pushed: a green jacket with a yellow stripe, and a cap.
+COURIER = {
+    "label": "Courier",
+    "colors": {"c": "#3f8f6a", "C": "#2f7052", "d": "#ffe08a"},
+    "rows": {3: ".....dddddddddddd.....", 4: ".....dddddddddddd....."},
+}
+COURIER_CAP = {"rows": EXTRAS["cap"]["rows"], "colors": {"a": "#3f8f6a", "A": "#2f7052", "n": "#ffe08a"}}
 
 # ---------------------------------------------------------------- drawing
 

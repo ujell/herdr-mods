@@ -1,13 +1,29 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { parseGit, readGit } from "../git.js";
+import { parseCommits, parseGit, readCommits, readGit, readRoot } from "../git.js";
 
 test("reads a folder's branch, changes and commits to push or pull", () => {
   const text = ["# branch.oid 1", "# branch.head main", "# branch.upstream origin/main", "# branch.ab +1 -12",
     "1 .M N... 1 1 1 1 1 a.js", "2 R. N... 1 1 1 1 1 R100 b.js\tc.js", "? d.js", "u UU N... 1 1 1 1 1 1 1 e.js", ""].join("\r\n");
-  assert.deepEqual(parseGit(text), { branch: "main", upstream: true, ahead: 1, behind: 12, changes: 3, conflicts: 1 });
+  assert.deepEqual(parseGit(text), { commit: "1", branch: "main", upstream: true, ahead: 1, behind: 12, changes: 3, conflicts: 1 });
   assert.deepEqual(parseGit("# branch.oid (initial)\n# branch.head (detached)\n"),
-    { branch: "(detached)", upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0 });
+    { commit: null, branch: "(detached)", upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0 });
+});
+
+test("counts the commits made there since then, not what was pulled, amended or older", () => {
+  const long = (c) => c.repeat(40);
+  const text = [`HEAD@{300}\t${long("a")}\tcommit: Fix it`, `HEAD@{290}\t${long("b")}\tcommit (amend): Fix it`, `HEAD@{280}\t${long("c")}\tpull: Fast-forward`,
+    `HEAD@{270}\t${long("d")}\tcommit (merge): Merge x`, `HEAD@{260}\t${long("e")}\tcheckout: moving from commit: to main`, `HEAD@{100}\t${long("f")}\tcommit (initial): Start`, ""].join("\r\n");
+  assert.deepEqual(parseCommits(text, 200000), ["a".repeat(12), "d".repeat(12)]);
+  assert.equal(parseCommits(text, 0).length, 3);
+});
+
+test("reads a checkout's commits and top folder; null when git can't tell", async () => {
+  const ok = (stdout) => async () => ({ code: 0, stdout }), no = async () => ({ code: 128, stdout: "" });
+  assert.deepEqual(await readCommits(ok("HEAD@{5}\tabc\tcommit: x\n"), "/work", 0), ["abc"]);
+  assert.equal(await readCommits(no, "/work", 0), null);
+  assert.equal(await readRoot(ok("/work\n"), "/work/src"), "/work");
+  assert.equal(await readRoot(no, "/work/src"), null);
 });
 
 test("asks the machine the folder is on; without a repository or git there is nothing", async () => {

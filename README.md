@@ -25,11 +25,14 @@ Each mod’s README covers installation, setup, and verification. To get them al
 
 ![A pixel-art office: two rooms with agents at their desks, two more chatting on a sofa, and a garden with blossoming trees](docs/office-hours.png)
 
-Every space is a room, every agent has a desk. Whoever needs you waves, whoever is
-done cheers, and whoever has nothing to do walks over to the sofa. The sign on a desk
+Every space is a room, every agent has a desk. Whoever needs you waves, and looks at
+their watch if you take long; whoever is done cheers, and whoever has nothing to do walks over to the sofa. The sign on a desk
 is a bar of the quota that is left, and the lower it gets, the more they yawn, until
 the head goes down on the desk. Clothes show the model, desks get messier as a session goes on, and the lamp beside each desk shows
-the state of its git repository.
+the state of its git repository. A whiteboard counts the day's finished turns and commits,
+and a tangled cable warns you when two agents work in the same folder.
+
+![Three agents waiting for you, for longer and longer; one stamping a commit beside a parcel; two glaring at each other over a tangled cable; a whiteboard with the day's numbers](docs/office-events.png)
 
 It gets dark when it gets dark where you are, rains when it rains, and dresses up for
 28 festive days.

@@ -5,7 +5,7 @@
 // A mod looks it up each time it needs it, as the core may start after it, or be turned off:
 //   const core = () => { const c = globalThis.ujellCore; return c?.api === 1 && Date.now() - c.beat < 60000 ? c : null; };
 import { claudeTasks, tasksByTerminal } from "./claude.js";
-import { readGit } from "./git.js";
+import { readCommits, readGit, readRoot } from "./git.js";
 import { openTerminal, readClaude, readHistory, readOpencode } from "./history.js";
 import { childViewers, machineOf, matchJobs, modelLabel, terminalModel, terminalSession } from "./opencode.js";
 
@@ -46,6 +46,8 @@ export function createCore() {
     claude: { tasks: claudeTasks, byTerminal: tasksByTerminal },
     history: { inFolders: readHistory, claude: readClaude, opencode: readOpencode, openTerminal },
     git: readGit,
+    commits: readCommits,
+    checkout: readRoot,
   };
 }
 

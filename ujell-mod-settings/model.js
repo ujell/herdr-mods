@@ -21,7 +21,7 @@ export const NEEDS_CORE = ["where-was-i"];
 export const USES_CORE = {
   "spaces-extended": "OpenCode's subagents and models, what Claude Code runs, and past conversations.",
   "quick-answer": "One line for an OpenCode agent and its subagents, not one for each of their tabs.",
-  "office-hours": "Git lamps, screens and racks for what an agent runs, and OpenCode's models, errors and tokens; how much quota is left.",
+  "office-hours": "Git lamps, commits, pushes and shared folders, screens and racks for what an agent runs, and OpenCode's models, errors and tokens; how much quota is left.",
 };
 export const wantsCore = (mod) => NEEDS_CORE.includes(mod) || mod in USES_CORE;
 

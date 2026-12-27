@@ -27,7 +27,8 @@ MARK = {"ansi1": "#d9649a", "ansi2": "#3fae6a", "ansi3": "#e3814f", "ansi4": "#5
 PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
 PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play", "wait",
-                "slump", "shock", "scratch", "trudge", "tired", "stretch", "yawn", "rub", "nod")
+                "slump", "shock", "scratch", "trudge", "tired", "stretch", "yawn", "rub", "nod",
+                "watch", "bored", "glarel", "glarer", "stamp")
 # A new one goes on a sheet too (PEOPLE_SHEETS).
 # Of these, the ones that go on while the window isn't focused (see save_strip):
 # who crosses the floor, and who waves for you, next to a "!" that moves anyway.
@@ -414,6 +415,68 @@ def bubble(kind):
         for x, y in ((6, 1), (5, 2), (6, 2), (4, 3), (5, 3), (2, 3), (3, 4), (4, 4), (2, 2)):
             g[y][x] = "x"
     return sprite(["".join(r) for r in g], {"w": "#ffffff", "x": "#e0504a" if kind == "alert" else "#3aa05a"})
+
+
+def old_alert():
+    """The "!" of who has waited for long: a web across its corner, and the spider on its thread."""
+    pic = bubble("alert")
+    im = Image.new("RGBA", (pic.width + 3, pic.height + 5), (0, 0, 0, 0))
+    im.paste(pic, (0, 0))
+    web = ("...g.g.", "...g.g.", "..g.g..", "gg.g...", "..g....", "gg.....")
+    for y, row in enumerate(web):
+        for x, ch in enumerate(row):
+            if ch == "g" and im.getpixel((x + 1, y + 1))[:3] == (255, 255, 255):
+                im.putpixel((x + 1, y + 1), rgba("#9aa0ac"))
+    spider = ["..g..", "..g..", "..g..", "k.k.k", ".kkk.", "k.k.k"]
+    for y, row in enumerate(spider):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                im.putpixel((im.width - 5 + x, im.height - 7 + y), rgba({"g": "#8a90a0", "k": OUTLINE}[ch]))
+    return im
+
+
+# The whiteboard with today's numbers (main.js writes them on it), and what stands before each.
+def whiteboard():
+    grid = ["w" * 36] * 11 + ["t" * 36]
+    im = sprite(grid, {"w": "#fdfefe", "t": "#c4cad4"})
+    for x, color in ((5, "#4a6cc0"), (10, "#e0504a"), (30, "#8a90a0")):  # two pens and a sponge
+        for d in range(3):
+            im.putpixel((x + d, 12), rgba(color))
+    return im
+
+
+def today_icon(kind):
+    grid, color = {
+        "done": (["....x", "...xx", "x.xx.", "xxx..", ".x..."], "#2f8f52"),
+        "commits": (["..xxx..", "..x.x..", "xxx.xxx", "..x.x..", "..xxx.."], "#3a62b8"),
+        "waited": (["xxxxx", ".xxx.", "..x..", ".x.x.", "xxxxx"], "#c8443c"),
+    }[kind]
+    return sprite(grid, {"x": color}, outline=False)
+
+
+# A commit's paper on the desk, blank and then stamped, in step with the "stamp" pose; the
+# parcel that is what was pushed.
+def commit_paper(stamped):
+    grid = ["wwwwwwwww", "wllllwwww", "wwwwwwwww", "wlllwwwww"]
+    if stamped:
+        grid = ["wwwwwrrrw", "wlllwrwrw", "wwwwwrrrw", "wlllwwwww"]
+    return sprite(grid, {"w": "#ffffff", "l": "#b4bac6", "r": "#e0403a"})
+
+
+def parcel():
+    return sprite(["ccctttccc", "ccctttccc", "CCCtttCCC", "CwwtttCCC", "CwwtttCCC", "CCCtttCCC"],
+                  {"c": "#dcae74", "C": "#c08e54", "t": "#f0dcae", "w": "#ffffff"})
+
+
+# The cable between two desks whose agents work in the same folder: along the floor, up to a
+# desk, and the knot.
+def cable(part):
+    colors = {"r": "#e8743a", "R": "#b8502a", "k": OUTLINE, "g": "#c4cad4"}
+    if part == "floor":
+        return sprite(["rr....rr", ".rr..rr.", "..rrrr.."], colors, outline=False)
+    if part == "up":
+        return sprite(["g.g", "kkk", "krk", ".r.", ".r.", ".r."], colors, outline=False)
+    return sprite(["..rrr..rrr..", ".rR.rrrr.Rr.", ".r..RrrR..r.", "rrrrrRRrrrrr", ".r..rRRr..r.", ".rr.rrrr.rr.", "..rrr..rrr.."], colors)
 
 
 # When a model doesn't answer: an empty battery over who is out of quota; sparks, smoke
@@ -1116,7 +1179,7 @@ def scaled(im, k):
 
 # Pictures that main.js repeats over an area: how often each is in its file, across and
 # down. Every picture drawn costs time in every frame, so an area takes a few large ones.
-SHEETS = {"grass-path": (8, 3), "fence": (8, 1), "brick": (1, 12), "rain": (8, 4), "snow": (8, 4),
+SHEETS = {"cable": (8, 1), "grass-path": (8, 3), "fence": (8, 1), "brick": (1, 12), "rain": (8, 4), "snow": (8, 4),
           "floor-wood": (2, 1), "floor-corridor": (4, 1),
           **{f"grass-path-{s}": (8, 3) for s in festive.GRASS if s != "summer"}, "fence-snow": (8, 1),
           **{f"floor-{kind}": (4, 1) for kind in ("concrete", "checker", "dark-wood", "carpet", "neon")}}
@@ -1140,12 +1203,14 @@ PEOPLE_SHEETS = {
     "weary": ("tired", "stretch", "yawn", "rub", "nod"),
     "break": ("sleep", "chat", "sip", "munch", "play"),
     "trouble": ("slump", "shock", "scratch", "trudge"),
+    "events": ("watch", "bored", "glarel", "glarer", "stamp"),
 }
 THING_SHEETS = {
     # What the office always has ready.
     "s-office": ("laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "rack", "rack-busy",
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
-                 "janitor-walk", "janitor-idle"),
+                 "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited"),
+    "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
     "s-dog": ("dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "dog-sleep"),
@@ -1279,6 +1344,24 @@ def main():
     for level in range(4):
         save_still(f"bin-{level}", waste_bin(level), sizes)
     save_still("trash-bag", trash_bag(), sizes)
+
+    # The courier, who fetches what was pushed.
+    ident = C.make_identity("short", "brown", "tan", [])
+    for y, line in C.COURIER_CAP["rows"].items():
+        ident["rows"][y] = C.overlay_line(ident["rows"].get(y, "." * C.GRID_W), line)
+    ident["colors"].update(C.COURIER_CAP["colors"])
+    save_strip("courier-walk", C.frames_for(ident, C.COURIER, "walk"), C.ANIMATIONS["walk"][0], sizes)
+    save_anim("courier-idle", C.frames_for(ident, C.COURIER, "idle"), C.ANIMATIONS["idle"][0], sizes)
+    save_still("parcel", parcel(), sizes)
+    # Blank until the stamp is down.
+    down = [p.get("arm_r") for p in C.ANIMATIONS["stamp"][1]].index("stamp_down")
+    save_anim("commit-paper", [commit_paper(i > down) for i in range(len(C.ANIMATIONS["stamp"][1]))], C.ANIMATIONS["stamp"][0], sizes)
+    save_still("bubble-alert-old", old_alert(), sizes)
+    save_still("whiteboard", whiteboard(), sizes)
+    for kind in ("done", "commits", "waited"):
+        save_still(f"today-{kind}", today_icon(kind), sizes)
+    for name, part in (("cable", "floor"), ("cable-up", "up"), ("cable-knot", "knot")):
+        save_still(name, cable(part), sizes)
 
     # Furniture.
     save_still("desk", desk(), sizes)

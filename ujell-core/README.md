@@ -19,7 +19,7 @@ It shows nothing itself. While it runs, it
 |---|---|
 | [Where was I?](../where-was-i/README.md) | **Doesn't work:** it only says that it needs the core. |
 | [Spaces extended](../spaces-extended/README.md) | Spaces, agents and sub-agent terminals. No OpenCode subagents or models, nothing of what Claude Code has running, no past conversations. |
-| [Office hours](../office-hours/README.md) | Rooms, desks and everyone in them. No git lamps, no screens for subagents, no racks for Claude Code's commands, no OpenCode models or errors, no quota; desks get messy by time only. |
+| [Office hours](../office-hours/README.md) | Rooms, desks and everyone in them. No git lamps, commits, pushes or shared folders, no screens for subagents, no racks for Claude Code's commands, no OpenCode models or errors, no quota; desks get messy by time only. |
 | [Quick answer](../quick-answer/README.md) | A tab opened on an OpenCode subagent gets a line of its own beside its main agent's. |
 
 The other mods don't use it.
@@ -64,7 +64,8 @@ turned off:
 const core = () => { const c = globalThis.ujellCore; return c?.api === 1 && Date.now() - c.beat < 60000 ? c : null; };
 ```
 
-It offers `opencode`, `claude`, `history` and `git`. Its readers take your mod's own
+It offers `opencode`, `claude`, `history`, and of a folder `git` (its state), `commits`
+(those made there since a time) and `checkout` (its top folder). Its readers take your mod's own
 `exec`. When `opencode.at` changes there may be news: redraw then.
 
 For mods that need less, it writes these of Herdr's shared values, each by terminal

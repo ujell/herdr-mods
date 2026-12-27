@@ -327,6 +327,17 @@ SCENES["office-quota"] = async () => {
   v.ticks = 6;
   return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
 };
+// Waiting for shorter and longer, a commit, a push, and two in one folder; the whiteboard.
+SCENES["office-events"] = async () => {
+  const who = [["d1", "blocked", "claude", { waited: 0 }], ["d1", "blocked", "openai/gpt-6.1-sol", { waited: 4 }], ["d1", "blocked", "google/gemma", { waited: 25 }],
+    ["d2", "working", "claude", { stamps: true, ships: true, git: "ahead" }], ["d2", "working", "qwen/qwen-3.8", { folder: "x", git: "changes" }], ["d2", "working", "claude", { folder: "x", git: "changes" }]];
+  H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+  const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee"], today: { done: 12, commits: 5, waited: 80 }, spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
+    agents: who.map(([space, status, model, more]) => ({ space, status, model, age: 20, app: model === "claude" ? "claude-code" : "opencode", ...more })) } });
+  v.size = { width: 860, height: 160 };
+  v.ticks = 5; // The stamp is down, and those two glare at each other.
+  return page(frame(v.render(cx).html(), 860, 160, "border:0;border-radius:9px"), 860, 160);
+};
 for (const [name, w, props, demo = {}] of [
   ["office-hours", 1500, { sky: "day" }],
   ["office-hours-night", 1500, { sky: "night", decorationsShow: "summer" }],
@@ -338,7 +349,7 @@ for (const [name, w, props, demo = {}] of [
   const who = [["d1", "working", "claude", 90], ["d1", "done", "openai/gpt-6.1-sol", 200], ["d2", "blocked", "claude", 45], ["d2", "working", "deepseek/deepseek-v4", 320], ["d1", "idle", "google/gemma", 30], ["d2", "idle", "claude", 30]];
   H.shared = { "office-hours.waste": { n: 4, closed: [] }, "office-hours.born": 1 };
   const off = name === "office-hours" ? { decorationsShow: "spring" } : {};
-  const v = await start("office-hours", { ...off, ...props, demo: { only: true, order: ["sofa", "coffee", "games"],
+  const v = await start("office-hours", { ...off, ...props, demo: { only: true, order: ["sofa", "coffee", "games"], today: { done: 9, commits: 4, waited: 35 },
     spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }, { id: "f1", name: "a" }, { id: "f2", name: "b" }],
     agents: who.map(([space, status, model, age], i) => ({ space, status, model, age, app: model === "claude" ? "claude-code" : "opencode", git: ["clean", "changes", "ahead"][i % 3], ...(i === 3 ? { subagents: 1 } : {}) })),
     terminals: [{ space: "d2", name: "npm", running: true }], ...demo } });

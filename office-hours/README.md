@@ -24,7 +24,11 @@ It follows your sun, your weather and the calendar:
   that way too, the task in its tooltip: the terminal's records say so, and
   the office asks `hc get` about such agents every 10 seconds while the
   window is active.
-- Blocked agents wave with a red "!".
+- Blocked agents wave with a red "!". After 2 minutes they frown and look at their
+  watch; after 10 they sit there, chin in hand, and a spider moves in on the "!". So
+  you see who has waited longest. Hover them for how long.
+
+  ![Three agents waiting for you, one waving, one looking at a watch, one fed up under a cobweb; one stamping a commit beside a parcel; two glaring at each other over a tangled cable; a whiteboard with the day's numbers](../docs/office-events.png)
 - Done agents show a green check and wave both hands.
 - When an OpenCode agent's model gives an error instead of an answer, you see it.
   Out of quota, the agent puts its head on the desk under an empty battery. For any
@@ -85,6 +89,33 @@ It follows your sun, your weather and the calendar:
   room (once this garden has room for the doghouse), smaller gardens with
   trees, flowers and a lamp go between their offices too, each behind a brick
   wall.
+
+### The whiteboard
+
+In the waiting room hangs a board with today's numbers: turns your agents finished,
+commits, and how long they waited for you, all of them added up. Hover it for each
+space. It starts clean at midnight.
+
+- A turn or a wait counts when the office sees it end, so nothing is counted while the
+  office isn't open. A turn you interrupt counts too.
+- Commits are those made today in the folders your agents are in, by them or by you,
+  also before the office opened. Pulled and amended ones don't count.
+- The board is kept in the shared `office-hours.today` key: numbers, commit ids and the
+  ids of spaces and terminals, nothing of what was said or written.
+
+### Commits, pushes and shared folders
+
+- When there's a new commit in its folder, an agent there stamps a paper.
+- When commits were pushed, a parcel stands by the desk, and a courier comes in and
+  fetches it.
+- When two or more agents work in the same checkout while it has changes not committed, a
+  tangled cable lies between their desks, and now and then they glare at each other: they
+  may overwrite each other's work. Hover the knot for who and how many files. Worktrees
+  are checkouts of their own, so they don't count.
+
+All of it comes with the git lamps' look every 15 seconds, so it may be that late. If
+several agents are in a folder, the office can't tell whose commit it was: one that is
+working gets to stamp it.
 
 ### Racks, lamps and the bin
 
@@ -191,7 +222,9 @@ The git lamp, which needs ujell core too, runs
 each agent's folder every 15 seconds (on that agent's machine, through Herdr,
 for other machines), and only while the window is active after the first
 look. It needs `git` on the machine's PATH; it takes no locks, so it doesn't
-get in the way of an agent's own git commands.
+get in the way of an agent's own git commands. Once per folder it also asks for the
+checkout's top folder (`git rev-parse --show-toplevel`), and when the last commit
+changed, for the commits made there (`git log -g`, git's own log of the checkout).
 
 A sticker on each desk names who provides the
 model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
@@ -221,7 +254,7 @@ What is needed:
 | For | You need |
 |---|---|
 | The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
-| Git lamps, and OpenCode's subagents, errors and model outfits | [ujell core](../ujell-core/README.md) in the layout; without it there are no lamps, and OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
+| Git lamps, commits, pushes and shared folders, and OpenCode's subagents, errors and model outfits | [ujell core](../ujell-core/README.md) in the layout; without it there are none of these, the board counts no commits, and OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
 | Claude Code's subagents and background commands | ujell core, and the [five hooks in Claude's settings](../spaces-extended/README.md#claude-codes-subagents) that come with Spaces extended, on each machine Claude runs on; without them these screens and racks never appear, and nothing says so |
 | Claude's quota | ujell core, and the Claude Code status line of Herdr's Agent Usage (its settings, Subscriptions, Claude Code statusline), on this computer; without it Claude's stickers stay plain. If Herdr's sidebar shows Claude's limits, it's there already |
 | Copilot's quota | ujell core, and Herdr's Agent Usage in the layout; without it these stickers stay plain |
@@ -233,7 +266,7 @@ your OS. They stop if the mod is already installed.
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/claude.js office-hours/festive.js office-hours/frames.js office-hours/quota.js office-hours/trouble.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
+test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/claude.js office-hours/festive.js office-hours/folders.js office-hours/frames.js office-hours/quota.js office-hours/today.js office-hours/trouble.js office-hours/waits.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
 ```
 
 **Windows (PowerShell)**
@@ -242,7 +275,7 @@ test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-hours"
 if (Test-Path $dest) { throw "office-hours is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\claude.js, office-hours\festive.js, office-hours\frames.js, office-hours\quota.js, office-hours\trouble.js -Destination $dest
+Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\claude.js, office-hours\festive.js, office-hours\folders.js, office-hours\frames.js, office-hours\quota.js, office-hours\today.js, office-hours\trouble.js, office-hours\waits.js -Destination $dest
 Copy-Item office-hours\assets -Destination $dest -Recurse
 ```
 
@@ -387,7 +420,10 @@ agent can `arrive` and `leave` so many seconds after the office opens, and
 a working one with `"waiting": true` waits on a shell. A demo agent's `git`
 (`"clean"`, `"changes"`, `"ahead"`, `"behind"` or `"conflict"`) lights its
 lamp, and `"terminals"` adds racks: `[{ "space": "d1", "name": "npm",
-"running": true }]`. `"connected"` (a number) sets how many computers the
+"running": true }]`. A blocked one has `waited` so many minutes; those with the same
+`folder` (and `git`) share it; `stamps` and `ships` show a commit and a parcel all the
+time. `"today"` fills the whiteboard: `{ "done": 12, "commits": 5, "waited": 80 }`
+(minutes). `"connected"` (a number) sets how many computers the
 camera sees.
 
 ## The pictures
@@ -422,7 +458,8 @@ Each redraw of a mod redraws Herdr's whole window, so what counts is how often:
   between flights.
 
 The frames of several animations are together on a sheet, each different one once:
-a person has one for work, for being weary, for a break and for trouble, and things
+a person has one for work, for being weary, for a break, for trouble and for events
+(long waits, commits, a shared folder), and things
 that are used together share one (`PEOPLE_SHEETS` and `THING_SHEETS` in
 `build-assets.py`; `FRAMES` in `assets.js` says where each frame is). Draw whatever
 may be on a sheet with `picture()` or `img()`, and what loops flip with `figure()`.
@@ -434,7 +471,7 @@ rain, snow) are in their file several times over (`SHEETS` in `build-assets.py`)
 
 ## Verify
 
-Run `node --test` from this folder for the dates, decorations, pictures and quota, and from
+Run `node --test` from this folder for the dates, decorations, pictures, quota, waits, board and shared folders, and from
 the root of the checkout:
 
 ```sh
