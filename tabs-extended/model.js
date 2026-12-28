@@ -26,9 +26,9 @@ export const mergeable = (tabs, panes, target) => tabs.filter((tab) => {
   return tab.id !== target && own.length > 0 && own.every((p) => p.terminal);
 });
 
-// Where the next pane goes in a tab with `count`: beside the first, then a 2×2 grid, then
-// beside each in turn. Herdr doesn't say how big panes are.
-const spot = (count) => (count === 1 ? [0, "right"] : count === 2 ? [1, "down"] : count === 3 ? [0, "down"] : [count % 4, "right"]);
+// Where the next pane goes in a tab with `count`: always after the last (panes() has them in the
+// order they're laid out), to its right and below it in turn.
+const spot = (count) => [count - 1, count % 2 ? "right" : "down"];
 
 // The terminals of tab `source` on their way into tab `target`, with the names their panes keep.
 export function movesOf(target, source, panes) {

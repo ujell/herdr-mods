@@ -21,8 +21,11 @@ Right-click a tab and choose **Merge with** to see the space's other tabs. Pick 
 and its terminals move in beside the tab's own, still running. The list stays open,
 so you can add more; Esc or a click elsewhere closes it.
 
-- The second pane goes to the right, the third and fourth make a grid. Rearrange them by
-  dragging the dots at the top of a pane.
+- A new pane always comes last: it splits the last one, to its right and below it in
+  turn.
+- To change the order, move the pointer to the middle of a pane's top edge and drag the
+  dots that appear: onto the middle of another pane to swap the two, or near its edge to
+  put it there. This is Herdr's own.
 - A pane keeps its name. A tab with one pane passes its name on to it.
 - Tabs with a mod in one of their panes aren't listed: Herdr can move only terminals.
 - If a terminal can't be placed within ten seconds, it gets a tab of its own, and a

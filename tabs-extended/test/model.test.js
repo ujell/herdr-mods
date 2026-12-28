@@ -28,7 +28,8 @@ function herdr(panes, delay = 3) {
       assert.ok(!h.panes.some((p) => p.terminal === terminal), "it has no pane by now");
       if (place === "tab") h.shown = "new";
       else if (h.refuses) return;
-      h.panes.push(pane(h.shown, terminal));
+      // As Herdr does: right after the focused pane, not at the end.
+      h.panes.splice(h.panes.findIndex((p) => p.focused) + 1, 0, pane(h.shown, terminal));
       focus(`p-${terminal}`);
     },
   };
@@ -49,12 +50,12 @@ function herdr(panes, delay = 3) {
   return h;
 }
 
-test("moves each terminal beside the ones there, in a grid, however late Herdr is", () => {
+test("moves each terminal after the ones there, however late Herdr is", () => {
   for (const delay of [0, 3, 15, 30]) {
     const h = herdr([pane("a", "t1"), pane("b", "t2"), pane("b", "t3"), pane("b", "t4", { name: "logs" })], delay);
     assert.deepEqual(h.run(movesOf("a", { id: "b", named: true, name: "api" }, h.panes)), []);
     assert.deepEqual([h.tab("a"), h.tab("b")], [["t1", "t2", "t3", "t4"], []], `delay ${delay}`);
-    assert.deepEqual(h.log.filter(([c]) => c === "terminal.keep").map(([, a]) => a.place), ["right", "down", "down"]);
+    assert.deepEqual(h.log.filter(([c]) => c === "terminal.keep").map(([, a]) => a.place), ["right", "down", "right"]);
     assert.equal(h.log.filter(([c]) => c === "terminal.park").length, 3, "each parked once");
     assert.equal(h.panes.find((p) => p.terminal === "t4").name, "logs");
   }
