@@ -9,9 +9,10 @@
 // calendar.js knows the season and the festive day, festive.js what goes up for them.
 // Hover anyone to see what they're on; click them to go to their terminal.
 import { View, div, image } from "gpui-kit";
-import { agents, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
+import { agents, focused, spaces, terminals, panes, exec, hc, window, machines as hostMachines, shared, setShared, run, props } from "herdr";
 import { SIZE, STRIPS, SHEETS, PEOPLE_PER_OUTFIT, HATS_FIT, NOD } from "./assets.js";
 import { day, decorations, lookAt } from "./calendar.js";
+import { CHECKS, Checks } from "./checks.js";
 import { withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { cable, glaring, pushed, sharing, sideOf } from "./folders.js";
@@ -171,7 +172,7 @@ function openTab(a) {
 }
 
 // Agents on another machine come to its building only to work: done, they wait
-// at their desk until you've looked (then they're idle); idle, they go home
+// at their desk until you've looked (see checks.js); idle, they go home
 // (out of view).
 const AT_WORK = new Set(["working", "blocked", "done"]);
 
@@ -392,6 +393,7 @@ export default class OfficeRooms extends View {
     this.seat = {};   // address -> waiting room slot index
     this.troubles = new Troubles(); // whose model gave an error, and what they do about it
     this.waits = new Waits(); // how long those who need you have waited
+    this.checks = new Checks(); // whom you've looked at since their turn ended
     this.changeAt = 0; // when the next change of either is due
     this.started = false;
     const order = Object.keys(STATIONS);
@@ -639,9 +641,23 @@ export default class OfficeRooms extends View {
     this.errand("courier", door, x, speed, 900, () => { this.parcels = this.parcels.filter((k) => k !== addr); }, (cx) => this.callCourier(cx), cx);
   }
 
+  // Sees whose turn ended and whom you're looking at: the terminal with the focus, in a window
+  // you're using. Gives how long until that counts, in ms, or null.
+  checkOn(now) {
+    const here = window()?.active ? focused()?.terminal ?? null : null;
+    return this.checks.look(agents(), here, shared(CHECKS), now);
+  }
+
+  keepChecks() {
+    const next = this.checks.save(agents(), shared(CHECKS), Date.now());
+    if (next) setShared(CHECKS, next);
+  }
+
   // Counts whose turn or wait has ended, for the whiteboard.
   count() {
     if (demo().only) return;
+    this.checkOn(Date.now());
+    this.keepChecks();
     const now = Date.now(), viewing = viewers(), kept = record(shared(TODAY), now);
     const next = this.watcher.look(agents().filter((a) => !viewing.has(a.address)), kept, now);
     if (next !== kept) setShared(TODAY, next);
@@ -741,9 +757,13 @@ export default class OfficeRooms extends View {
     // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
     const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
     const now = Date.now();
-    const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space))).map((a) => withQuota(a, machineOf.get(a.space), now));
+    // Whose turn ended is done until you've looked at them, whatever Herdr says (see checks.js).
+    const looking = fake.only ? null : this.checkOn(now);
+    const unlessChecked = (a) => (this.checks.waiting(a) ? { ...a, status: "done" } : a);
+    const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space)))
+      .map((a) => unlessChecked(withQuota(a, machineOf.get(a.space), now)));
     const place = (a) => (this.trip[a.address] ? (this.trip[a.address].to === "desk" ? "coming" : null) : this.spot[a.address] === "desk" ? "desk" : null);
-    const due = [this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now), this.waits.look(everyone, now)].filter((ms) => ms !== null);
+    const due = [this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now), this.waits.look(everyone, now), looking].filter((ms) => ms !== null);
     this.changeDue = due.length ? Math.min(...due) : null;
     const list = everyone.filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status) || this.troubles.stays(a, now));
     const bySpace = new Map();

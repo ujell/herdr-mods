@@ -29,11 +29,15 @@ It follows your sun, your weather and the calendar:
   you see who has waited longest. Hover them for how long.
 
   ![Three agents waiting for you, one waving, one looking at a watch, one fed up under a cobweb; one stamping a commit beside a parcel; two glaring at each other over a tangled cable; a whiteboard with the day's numbers](../docs/office-events.png)
-- Done agents show a green check and wave both hands.
+- Done agents show a green check and wave both hands. They wait at their desk until
+  you've checked on them: until their own terminal had the focus for 3 seconds, in a
+  window you're using. Click one to go there. A look at another agent in the same
+  tab, or on another computer's Herdr, doesn't count, even if Herdr then calls them idle.
+  (Kept in the shared `office-hours.checks` key, so a restart doesn't send them off.)
 - When an OpenCode agent's model gives an error instead of an answer, you see it.
   Out of quota, the agent puts its head on the desk under an empty battery. For any
   other error the laptop blows up, and the agent wonders what that was, with soot on
-  its face. Then it walks off under a rain cloud, which stays until a message works
+  its face. Once you've checked on it, it walks off under a rain cloud, which stays until a message works
   again. Hover the agent for what the provider said.
 
   ![Three desks: a head on the desk under an empty battery, a laptop blowing up, and an agent with soot on its face scratching its head; a fourth agent drinks coffee under a rain cloud](../docs/office-errors.png)
@@ -143,7 +147,7 @@ working gets to stamp it.
   the machine's name on a wooden sign hanging on chains at the top middle, a
   hall with its own free rooms' door and board, then a room per space. Their
   agents show up only while they work or wait for you; done, they stay at
-  their desk with the check until you've looked; idle, they've gone home, and
+  their desk with the check until you've checked on them; idle, they've gone home, and
   with nobody at work the lights are off over an empty desk.
   When the machine can't be reached, everyone leaves, its whole office is dark
   and its board says OFFLINE.
@@ -204,8 +208,8 @@ Once the subagent has finished, its screen is off, and goes when you close the t
 
 OpenCode's errors come from the shared `opencode.errors` key that ujell core
 writes. It asks OpenCode after each turn, so an agent waits at its desk for up
-to 5 seconds until that is known. On another machine, an agent that is done stays at
-its desk with its error until you've looked. A demo agent that is idle or done can
+to 5 seconds until that is known. An agent that is done stays at
+its desk with its error until you've checked on it. A demo agent that is idle or done can
 have an `error`: `limit` or `error`.
 
 Claude Code's subagents and workflows get screens the same way, on this machine
@@ -266,7 +270,7 @@ your OS. They stop if the mod is already installed.
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/claude.js office-hours/festive.js office-hours/folders.js office-hours/frames.js office-hours/quota.js office-hours/today.js office-hours/trouble.js office-hours/waits.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
+test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/checks.js office-hours/claude.js office-hours/festive.js office-hours/folders.js office-hours/frames.js office-hours/quota.js office-hours/today.js office-hours/trouble.js office-hours/waits.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
 ```
 
 **Windows (PowerShell)**
@@ -275,7 +279,7 @@ test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-hours"
 if (Test-Path $dest) { throw "office-hours is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\claude.js, office-hours\festive.js, office-hours\folders.js, office-hours\frames.js, office-hours\quota.js, office-hours\today.js, office-hours\trouble.js, office-hours\waits.js -Destination $dest
+Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\checks.js, office-hours\claude.js, office-hours\festive.js, office-hours\folders.js, office-hours\frames.js, office-hours\quota.js, office-hours\today.js, office-hours\trouble.js, office-hours\waits.js -Destination $dest
 Copy-Item office-hours\assets -Destination $dest -Recurse
 ```
 
