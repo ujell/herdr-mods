@@ -5,7 +5,7 @@ export const MODS = [
   { id: "spaces-extended", title: "Spaces extended", about: "Every space with its agents and subagents beneath it, in the sidebar." },
   { id: "where-was-i", title: "Where was I?", about: "The last agent of every project in the sidebar, to pick up where you left off." },
   { id: "quick-answer", title: "Quick answer", about: "A line at the bottom for each agent that needs you; answer it without leaving your space." },
-  { id: "tabs-extended", title: "Tabs extended", about: "The tab bar with shortcuts after the last tab, for a terminal and each installed agent." },
+  { id: "tabs-extended", title: "Tabs extended", about: "The tab bar with shortcuts after the last tab, for a terminal and each installed agent. Right-click a tab to merge others into it." },
   { id: "files-extended", title: "Files extended", about: "The Files panel with what's new, changed or deleted, and Markdown you can read." },
   { id: "office-hours", title: "Office hours", about: "A pixel-art office with a room per space and a desk per agent." },
   { id: "gitea", title: "Gitea issues", about: "A button for the open issues of the current space's repository." },

@@ -2,8 +2,10 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 // Herdr's own tab bar (`tabs`) with shortcuts after the last tab: a terminal, and each agent
 // installed on the shown space's machine. Its icons are those of Herdr's own mods.
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, checking, knownAgents } from "herdr";
-import { due, installedAgents, shortcutsFor } from "./model.js";
+// With props { role: "menu", target } it is a tab's right-click menu instead (menu.js).
+import { spaces, panes, run, openOverlay, props, theme, window, shared, layout, settings, checking, knownAgents } from "herdr";
+import { due, installedAgents, label, leadOf, shortcutsFor } from "./model.js";
+import { TabMenu, moveOn } from "./menu.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -14,24 +16,9 @@ function find(node, id) {
   return null;
 }
 
-// Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
-const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
-
-// A tab Herdr named (unnamed, or after its program) follows its agent's live
-// title, as the agents list does; a name the person gave stays.
-function label(tab, lead) {
-  const prog = lead?.program?.name;
-  const base = tab.named ? tab.name : prog ?? "Terminal";
-  if (!lead?.program?.agent) return base;
-  const live = clean(lead.title);
-  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
-  const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
-  const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
-  return (tab.name === prog || !tab.named) && telling ? live : base;
-}
-
 export default class Tabs extends View {
   init(_props, cx) {
+    if (props()?.role === "menu") { this.menu = new TabMenu(cx); return; }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
@@ -43,6 +30,7 @@ export default class Tabs extends View {
     // Every second, to notice a switch to another machine's space; findAgents rarely asks.
     this.findAgents(cx);
     cx.timer.every(1000, (cx) => this.findAgents(cx));
+    cx.timer.every(50, () => moveOn());
   }
 
   findAgents(cx) {
@@ -111,6 +99,7 @@ export default class Tabs extends View {
   }
 
   render() {
+    if (this.menu) return this.menu.render();
     const t = theme();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
@@ -125,7 +114,7 @@ export default class Tabs extends View {
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
     const item = (c, i) => {
-      const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
+      const lead = leadOf(c, panes());
       const program = lead?.program;
       const name = label(c, lead);
       return h_flex().id(`tab-${c.id}`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
@@ -139,7 +128,7 @@ export default class Tabs extends View {
           if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex(x => x.id === c.id) + 1 });
           else run("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "tabs-extended", kind: "popup", width: 230, props: { role: "menu", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))

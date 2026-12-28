@@ -120,7 +120,7 @@ root (row, background canvas, terminal_padding 14 12, titlebar none)
 | `spaces-extended` | spaces and agents in one list | `spaces`, `agents`, `terminals`, `watchFolder`; runs `git` and `hc machine ls` |
 | `where-was-i` | the last agent of every project | reads through `ujell-core` |
 | `quick-answer` | the lines at the bottom | `agents`, `layout.set` to add and remove the terminal's block |
-| `tabs-extended` | tab bar with shortcuts | `knownAgents`, `tab.new` |
+| `tabs-extended` | tab bar with shortcuts; merges tabs | `knownAgents`, `tab.new`; `terminal.park` and `terminal.keep` to move terminals between tabs |
 | `files-extended` | files with their git state, Markdown, changes | `watchFolder`, `readTextFile`; runs `git` |
 | `remote-clients` | who is connected to this Herdr | runs `ps` every 10 seconds (PowerShell and `netstat` on Windows, every 30) |
 | `ujell-core` | shows nothing; reads for the others | `git status` and `git log`, the ends of Claude Code's history and transcripts, `opencode api`, Codex's newest session for its quota. Puts what it finds on `globalThis.ujellCore` and in shared keys |

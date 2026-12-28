@@ -9,7 +9,7 @@ answer whoever needs you, and look at what they changed. And they get a pixel-ar
 | [Spaces extended](spaces-extended/README.md) | The Spaces panel with each space’s agents, sub-agents and OpenCode and Claude Code subagents listed beneath it. |
 | [Where was I?](where-was-i/README.md) | Under the spaces, the last agent of every project, also after a restart: continue it, leave a note, or put it away. |
 | [Quick answer](quick-answer/README.md) | A line at the bottom for each agent that needs you, from every space; click it to answer in its terminal without leaving yours. |
-| [Tabs extended](tabs-extended/README.md) | The tab bar with shortcuts after the last tab, for a terminal and each installed agent. |
+| [Tabs extended](tabs-extended/README.md) | The tab bar with shortcuts after the last tab, for a terminal and each installed agent; right-click a tab to merge others into it. |
 | [Files extended](files-extended/README.md) | The Files panel with what is new, changed or deleted in every repository of the folder, each file’s changes, and formatted Markdown. |
 | [Gitea issues](gitea/README.md) | Tab-bar button and read-only dialog for the open issues of the current space’s Gitea repository. |
 | [Office hours](office-hours/README.md) | Pixel-art strip with a room per space and a desk per agent; idle agents walk to a waiting room, and clothes show the model. |
@@ -91,7 +91,8 @@ needs you, there is nothing to see.
 
 ![A tab bar with two open tabs, followed by faded shortcuts for Terminal, Claude Code, Codex and OpenCode](docs/tabs-extended.png)
 
-A terminal and every agent you have installed, right after your last tab.
+A terminal and every agent you have installed, right after your last tab. Want two side
+by side? Right-click a tab and merge others into it, while they keep running.
 
 [More about Tabs extended](tabs-extended/README.md)
 

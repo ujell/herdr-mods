@@ -91,7 +91,7 @@ H.base = { v_flex: () => el("display:flex;flex-direction:column"), h_flex: () =>
 const no = async () => ({ code: 1, stdout: "", stderr: "" });
 H.herdr = { theme: () => T, checking: () => false, props: () => H.props, shared: (k) => H.shared[k], setShared: (k, v) => { H.shared[k] = v; }, layout: () => H.layout, layoutOptions: () => ({}),
   home: () => "/home/alice", appHome: () => "/app", settings: () => ({ zoom: 1 }), window: () => ({ active: true, visible: true, platform: "macos", titlebar: "native" }),
-  spaces: () => H.spaces, panes: () => H.panes, agents: () => H.agents, terminals: () => H.terminals, machines: () => H.machines ?? [], focused: () => null, knownAgents: async () => H.known,
+  spaces: () => H.spaces, panes: () => H.panes, agents: () => H.agents, terminals: () => H.terminals, machines: () => H.machines ?? [], focused: () => null, keys: () => [], knownAgents: async () => H.known,
   readTextFile: async (p) => H.files[p] ?? null, writeTextFile: no, exec: (c, a, o) => H.exec?.(c, a, o) ?? no(), hc: (a) => H.hc?.(a) ?? no(),
   run() {}, openOverlay() {}, closeOverlay() {}, notify() {}, pickFolder: no, nextCommand: () => new Promise(() => {}), watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }) };
 const stub = (o, n) => Object.keys(o).map((k) => `export const ${k} = H.${n}.${k};`).join("");

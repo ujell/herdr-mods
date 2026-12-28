@@ -15,8 +15,22 @@ the last tab: **+ Terminal**, and one for each installed agent, such as
 - With many tabs the shortcuts scroll out of view along with them. The **+** at
   the right keeps its menu, with new spaces and worktrees.
 
+## Merge tabs
+
+Right-click a tab and choose **Merge with** to see the space's other tabs. Pick one
+and its terminals move in beside the tab's own, still running. The list stays open,
+so you can add more; Esc or a click elsewhere closes it.
+
+- The second pane goes to the right, the third and fourth make a grid. Rearrange them by
+  dragging the dots at the top of a pane.
+- A pane keeps its name. A tab with one pane passes its name on to it.
+- Tabs with a mod in one of their panes aren't listed: Herdr can move only terminals.
+- If a terminal can't be placed within ten seconds, it gets a tab of its own, and a
+  notification says so.
+
 It has no settings beyond being on or off. Everything else is Herdr's own `tabs`
-mod, copied: later changes to that one don't reach this one by themselves.
+mod, and the tab part of its `menu` mod, copied: later changes to those don't reach
+this one by themselves.
 
 ## Install
 
@@ -69,4 +83,5 @@ bar, `sheet-tabs`, which this one doesn't replace.
 
 Run `node --test` from this folder, and `herdr-app check tabs-extended` from the
 root of the checkout. Then click a shortcut: a tab with that program opens at the
-end of the bar, before the shortcuts.
+end of the bar, before the shortcuts. Right-click a tab, choose **Merge with** and
+then that new tab: its terminal moves in beside the first, and its tab is gone.
