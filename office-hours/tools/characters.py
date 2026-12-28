@@ -361,45 +361,28 @@ ARMS = {
         "cCe55556",
         "cCeeeeee",
     ], 0, -8),
-    # A notepad in one hand, what is on it growing; a big pencil in the other.
-    "note": ([
-        "..eeeeeeee",
-        "..e444444e",
-        "..e777777e",
-        "sse766777e",
-        "sse777777e",
-        "cCe777777e",
-        "cCeeeeeeee",
-    ], 0, -5),
-    "note2": ([
-        "..eeeeeeee",
-        "..e444444e",
-        "..e777777e",
-        "sse766667e",
-        "sse777777e",
-        "cCe766777e",
-        "cCeeeeeeee",
-    ], 0, -5),
-    "pencil": ([
-        "99.......",
-        "9988.....",
-        ".8888....",
-        "..8ssss..",
-        "...ssss..",
-        "..cC.888.",
-        ".cC...88e",
-        "cC.......",
-    ], 0, -7),
-    "pencil2": ([
-        ".99.......",
-        ".9988.....",
-        "..8888....",
-        "...8ssss..",
-        "....ssss..",
-        "..cCC.888.",
-        ".cC....88e",
-        "cC........",
-    ], 0, -6),
+    # A hand on the edge of a sheet that lies on the desk; and a long pencil on that sheet, held
+    # near its tip, its end out beside the shoulder; a little further along the line each time.
+    "hold": ([
+        ".c..",
+        "cC..",
+        "cCc.",
+        ".sss",
+        ".sss",
+    ], 0, 0),
+    **{f"pen{i}": ([
+        ".99.........",
+        "9999........",
+        ".9888.......",
+        "..8888......",
+        "...8888.....",
+        "....8888....",
+        "...cCsss....",
+        "...cCssss...",
+        "...cCssss8..",
+        "....cCsse88.",
+        "..........e.",
+    ], i - 4, -6 + i % 2) for i in range(4)},
     # A hand over the keyboard, behind the laptop's lid: up, higher for Enter (never beside the
     # head: that's a wave), and down on the keys.
     "key_up": ([
@@ -628,10 +611,11 @@ ANIMATIONS = {
     "reading": (500, [{"arm_l": "book", "arm_r": r, "face": f, "bob": b} for f, r, b in (
         ("line_l", "book", 0), ("line_r", "book", 0), ("line_l", "book", 1), ("line_r", "book", 1), ("line_l", "book", 0),
         ("line_r", "book", 0), ("blink", "book_page", 0), ("line_l", "book", 1))]),
-    # Editing: writing on a notepad.
-    "writing": (250, [{"arm_l": l, "arm_r": r, "face": f} for l, r, f in (
-        ("note", "pencil", "line_l"), ("note", "pencil2", "line_l"), ("note", "pencil", "line_l"), ("note", "pencil2", "line_l"),
-        ("note2", "pencil", "line_l"), ("note2", "pencil2", "line_l"), ("note2", "pencil", "line_l"), ("note2", "pencil2", "blink"))]),
+    # Editing: bent over a sheet on the desk (build-assets.py has it), writing a line, then a
+    # moment's thought. The hands lie on the desk, so they go in front of it.
+    "writing": (250, [{"arm_l": "hold", "arm_r": f"pen{p}", "face": f, "head": (0, h), "cut": 20, "hands": True} for p, f, h in (
+        (0, "line_r", 2), (1, "line_r", 2), (0, "line_r", 2), (1, "line_r", 2), (2, "line_l", 2), (1, "line_l", 2), (2, "line_l", 2), (3, "line_l", 2),
+        (2, "line_l", 2), (3, "line_l", 2), (3, "open", 1), (3, "blink", 1))]),
     # Running a command: hammering the keys, then a hand goes up, and down on Enter.
     "typing": (250, [
         *({"arm_l": l, "arm_r": r, "face": "busy", "bob": b} for l, r, b in (("key_up", "key_down", 0), ("key_down", "key_up", 1)) * 4),
@@ -1114,7 +1098,7 @@ def compose(identity, outfit, pose):
     stamp(canvas, patch(TORSO, outfit["rows"]), 0, TORSO_Y + bob)
     head = patch(patch(HEAD, FACES[p["face"]]), identity["rows"])
 
-    def arms():
+    def arms(canvas=canvas):
         for side, (sx, sy) in (("arm_l", SHOULDER_L), ("arm_r", SHOULDER_R)):
             grid, dx, dy = ARMS[p[side]]
             sx += p["reach"]
@@ -1131,10 +1115,12 @@ def compose(identity, outfit, pose):
     else:
         stamp(canvas, head, hx, hy + bob)
         arms()
-    # Below the desk's top only the head shows: the body is behind the desk.
+    # Below the desk's top (or the sheet on it) only the head shows, and "hands": the body is behind.
     if p.get("cut"):
         body = [["."] * W for _ in range(H)]
         stamp(body, head, hx, hy + bob)
+        if p.get("hands"):
+            arms(body)
         canvas[p["cut"] - 1:] = body[p["cut"] - 1:]
     return canvas
 

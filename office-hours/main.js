@@ -50,7 +50,7 @@ const CLOSED_W = 60;      // a room with nobody at work, the lights off
 const SEAT_W = 22;
 const DOOR_W = 22;
 const SPEED = 5 / 120;    // walking, u per ms
-const CAT_Y = 63;         // the office cat's feet, in the corridor
+const CAT_Y = 65;        // the office cat's feet, in the corridor
 const CAT_SPEED = 0.12, CAT_MS = 1500; // it runs, and is never longer on the way than this
 const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
@@ -761,14 +761,14 @@ export default class OfficeRooms extends View {
       c.next = xu;
       cx.timer.after(0, (cx) => this.runCat(xu, cx));
     }
-    const side = c.dir > 0 ? "r" : "l", S = this.S, W = SIZE["office-cat-walk-r"][0];
+    const side = c.dir > 0 ? "r" : "l", S = this.S, W = SIZE["office-cat-walk-r"][0], H = SIZE["office-cat-r"][1];
     const name = c.moving ? `office-cat-walk-${side}` : xu === null ? "office-cat-sleep" : `office-cat-${side}`;
     const [w, h] = SIZE[name];
     // One box for all it does, so that it glides on from where it is.
-    return [div().id("office-cat").absolute().left(this.ox + (c.x - W / 2) * S).top(this.oy + (CAT_Y - 10) * S).w(W * S).h(10 * S)
+    return [div().id("office-cat").absolute().left(this.ox + (c.x - W / 2) * S).top(this.oy + (CAT_Y - H) * S).w(W * S).h(H * S)
       .transition("left", { duration: c.dur, easing: "linear" })
       .tooltip(xu === null ? "The office cat, asleep" : "The office cat, with the one you're looking at")
-      .child(div().absolute().left((W - w) / 2 * S).top((10 - h) * S).w(w * S).h(h * S).child(this.figure(name)))];
+      .child(div().absolute().left((W - w) / 2 * S).top((H - h) * S).w(w * S).h(h * S).child(this.figure(name)))];
   }
 
   runCat(x, cx) {
@@ -1312,6 +1312,8 @@ export default class OfficeRooms extends View {
       this.tiring = true;
       return usual(poseAt(q.stage, this.ticks, hashOf(a.address), q.since));
     };
+    // Whoever writes has a sheet before them, in the laptop's place.
+    const sheetAt = (cxU) => this.img("written-sheet", cxU - 9, DESK_TOP - 5);
     const looking = lookingAt();
     let lookX = null; // the middle of its place, when it has one here
     // Settled: what's there in the first seconds was there before; after that,
@@ -1729,7 +1731,7 @@ export default class OfficeRooms extends View {
         else if (h % 3 === 0 && mess.level < 2) desks.push(this.img(VASES[(h >>> 3) % VASES.length], d.cx + 9, DESK_TOP - 10));
         const here = this.spot[a.address] === "desk" && !this.trip[a.address];
         if (here) {
-          desks.push(this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
+          desks.push(poseOf(a) === "writing" ? sheetAt(d.cx) : this.img(a.status === "working" ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
           above(a, d.cx);
         }
         paperwork(a, d.cx, here);
@@ -1916,9 +1918,11 @@ export default class OfficeRooms extends View {
             .cursor_pointer().tooltip(`${name} on ${b.name}`).on_click(() => openTab(a))));
           desks.push(...subScreens(a, d.slot));
           const on = a.status === "working";
+          const writes = !this.trip[a.address] && poseOf(a) === "writing";
           // A monitor stands at the side, so the face stays in view.
-          desks.push(st.screen === "monitor" ? this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10)
-            : this.img(on ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
+          if (st.screen === "monitor") desks.push(this.img(on ? "monitor-on" : "monitor-off", d.cx + 5, DESK_TOP - 10));
+          else if (!writes) desks.push(this.img(on ? "laptop-on" : "laptop-off", d.cx - 7, DESK_TOP - 4));
+          if (writes) desks.push(sheetAt(d.cx));
           desks.push(providerTag(a, d.cx));
           desks.push(...gitLampOf(a, d.slot));
           desks.push(...mess.items);
@@ -2323,7 +2327,7 @@ export default class OfficeRooms extends View {
       const trip = this.trip[a.address];
       const away = trip ? trip.to === "couch" : this.spot[a.address] === "couch";
       if (away && troubles.error(a)) clouded(el);
-      return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-nod") ? NOD[frameAt(animOf(name), this.ticks)]
+      return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-writing") ? 2 : name.endsWith("-nod") ? NOD[frameAt(animOf(name), this.ticks)]
         : /-(?:trudge|tired|bored)$/.test(name) ? 1 : 0);
     };
     // The Zs over a sleeper, rising and sinking; under the whiteboard, beside the head.
@@ -2396,7 +2400,13 @@ export default class OfficeRooms extends View {
       } else {
         const pose = poseOf(a);
         // The head on the desk is in front of it, everyone else behind.
-        (pose === "slump" ? desks : seated).push(person(a, `${who}-${pose}`, deskAt(a.address), 1));      }
+        (pose === "slump" ? desks : seated).push(person(a, `${who}-${pose}`, deskAt(a.address), 1));
+        // Whoever writes has their hands on the sheet, in front of the desk: that part once more.
+        if (pose === "writing") {
+          const { x, y } = deskAt(a.address), [w, h] = SIZE[`${who}-writing`];
+          desks.push(this.box(x + 4, y + 19, w - 4, h - 19).overflow_hidden()
+            .child(div().absolute().left(-4 * S).top(-19 * S).w(w * S).h(h * S).child(this.figure(`${who}-writing`))));
+        }      }
     }
 
     // Those walking out, fading at the door.
@@ -2423,6 +2433,6 @@ export default class OfficeRooms extends View {
     this.started = true;
     return div().id("office-hours").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...over, ...this.catAt(lookX, cx), ...walkers, ...top]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...this.catAt(lookX, cx), ...over, ...walkers, ...top]);
   }
 }

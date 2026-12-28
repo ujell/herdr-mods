@@ -60,7 +60,7 @@ It follows your sun, your weather and the calendar:
   waiting on a command always come first. Hover the sticker for each limit and when it
   resets. A Claude Code or Codex agent that is idle with nothing left puts its head on
   the desk and walks off under a rain cloud. See [Quota](#quota) for whose is known.
-- A working agent acts out what it does: it reads a book, writes on a notepad when it
+- A working agent acts out what it does: it reads a book, writes on a sheet of paper when it
   edits files, hammers the keys when it runs a command, and looks around through
   binoculars when it is on the web. While it thinks, it goes on with what it did last. For
   Claude Code and OpenCode; see [Context and activity](#context-and-activity) for what
@@ -70,7 +70,7 @@ It follows your sun, your weather and the calendar:
   without an agent it sits at its rack, for a tab opened on a subagent with that subagent's
   agent. When what you're looking at has no place in the office, it curls up and sleeps.
 
-  ![Five agents at work, reading a book, writing on a notepad, typing, and looking through binoculars, a ginger cat sitting before one of the desks; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
+  ![Five agents at work, reading a book, writing on a sheet of paper, typing, and looking through binoculars, a ginger cat sitting before one of the desks; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
 
 - The books on a desk are how full the agent's context is: one for every 10%. Hover
   them for the percentage.

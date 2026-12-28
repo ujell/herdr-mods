@@ -1151,27 +1151,69 @@ def doghouse(with_dog):
 
 
 CAT = {"c": "#5a5a66", "C": "#44444e", "e": "#9be070", "p": "#f0a0b0", "k": "#2b2020"}
-OFFICE_CAT = {**CAT, "c": "#f2994a", "C": "#cf7430", "e": "#fff0c0"}  # inside, the one that follows you
 
 
-def cat(frame, colors=CAT):
+def cat(frame):
     """A cat sitting on the fence, its tail swinging ("a"/"b"), or curled up asleep."""
     if frame == "sleep":
         g = ["..cccccc..", ".cccccccc.", "cc.ccccccc", "cCCCCCCCcc"]
-        return sprite(g, colors)
+        return sprite(g, CAT)
     g = ["c...c.", "cccccc", "cekcek", ".cccc.", ".cccc.", "cccccc", "cccccc", ".c..c."]
     tail = [("c.", 4), (".c", 5), ("c.", 6)] if frame == "a" else [(".c", 4), ("c.", 5), (".c", 6)]
     g = [r + "." * 2 for r in g]
     for t, y in tail:
         g[y] = g[y][:6] + t
-    return sprite(g, colors)
+    return sprite(g, CAT)
 
 
-def cat_walk(frame, colors=CAT):
+def cat_walk(frame):
     """The cat walking along the fence, facing right, legs a or b."""
     g = ["........c.c.", "c.......cccc", ".c......cecc", ".cccccccccc.", "..ccccccccc."]
     g += ["..c.c...c.c."] if frame == "a" else ["...cc...cc.."]
-    return sprite(g, colors)
+    return sprite(g, CAT)
+
+
+# The office cat, drawn like the people: a big head, dark eyes, a blush; ginger with stripes.
+OFFICE_CAT = {"c": "#f6a656", "C": "#d9793a", "w": "#fff6e6", "p": "#f2a0a0", "k": "#3b2a2a", "r": "#f58a72", "n": "#d8606a"}
+OFFICE_CAT_HEAD = [  # its eyes go in after the fourth row
+    ".c......c.",
+    "cpc....cpc",
+    "cpccCCccpc",
+    "ccccCCcccc",
+    "crwwnnwwrc",
+    ".cwwwwwwc.",
+]
+OFFICE_CAT_EYES = {"open": ["cckcccckcc"] * 2, "ahead": ["ccckcccckc"] * 2, "shut": ["cccccccccc", "cckcccckcc"]}
+
+
+def office_cat(frame):
+    """The office cat: sitting, its tail to one side ("a") or the other way up ("b"), or
+    blinking ("blink"); running to the right ("run1", "run2"); curled up ("sleep")."""
+    def head(eyes):
+        return OFFICE_CAT_HEAD[:4] + OFFICE_CAT_EYES[eyes] + OFFICE_CAT_HEAD[4:]
+    if frame == "sleep":
+        return sprite(["..c....c......", ".cpc..cpc.....", ".cccCCcccccc..", "cckkcckkcCcCc.", "crwnnwrcccCcCc", ".cwwwwcccccccc", "..cccwwwCCccc."], OFFICE_CAT)
+    if frame.startswith("run"):
+        g = [("." * 7) + r for r in head("ahead")] + [""] * 2
+        back = {2: "cc.....", 3: "Cc.....", 4: ".cc....", 5: "..ccccc", 6: "..cCcCc", 7: "..cCcCcc"}
+        for y, row in back.items():
+            g[y] = row + g[y][len(row):]
+        g[8] = "..ccccccwwwwww..."
+        g[9] = ".cc..cc..ww..ww.." if frame == "run1" else "...cccc...wwww..."
+        return sprite(g, OFFICE_CAT)
+    tail = ["..", "cc", ".c", "cc"] if frame != "b" else [".c", ".c", "cc", "c."]
+    body = ["..cccccc..", "..cwwwwc..", ".ccwwwwcc.", ".wwccccww."]
+    g = [r + ".." for r in head("shut" if frame == "blink" else "open")] + [b[:9] + ("c" if i == 3 else b[9]) + t for i, (b, t) in enumerate(zip(body, tail))]
+    return sprite(g, OFFICE_CAT)
+
+
+def written_sheet(n):
+    """The sheet someone at a desk writes on, tilted so that it can be seen: n (0 to 9) of the
+    last line written. The line starts at the right, as they sit on the other side."""
+    line = "llwlllwll"[:n]
+    g = ["..wwwwwwwwwwww..", ".wwllwlllwllwww.", ".wwwwwwwwwwwwww.", ".wwwllwlllwllww.", "wwwwwwwwwwwwwwww",
+         "wwwww" + line[::-1].rjust(9, "w") + "ww", "wwwwwwwwwwwwwwww"]
+    return sprite(g, {"w": "#fffdf5", "l": "#6f86c4"})
 
 
 def rabbit(frame):
@@ -1296,7 +1338,7 @@ THING_SHEETS = {
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
                  "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN,
                  *(f"context-{n}" for n in range(1, 11)),
-                 "office-cat-r", "office-cat-l", "office-cat-walk-r", "office-cat-walk-l", "office-cat-sleep"),
+                 "office-cat-r", "office-cat-l", "office-cat-walk-r", "office-cat-walk-l", "office-cat-sleep", "written-sheet"),
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
@@ -1447,6 +1489,9 @@ def main():
     # Blank until the stamp is down.
     down = [p.get("arm_r") for p in C.ANIMATIONS["stamp"][1]].index("stamp_down")
     save_anim("commit-paper", [commit_paper(i > down) for i in range(len(C.ANIMATIONS["stamp"][1]))], C.ANIMATIONS["stamp"][0], sizes)
+    # What is written keeps up with the pencil.
+    ms, frames = C.ANIMATIONS["writing"]
+    save_anim("written-sheet", [written_sheet(min(i, 9)) for i in range(len(frames))], ms, sizes)
     save_still("bubble-alert-old", old_alert(), sizes)
     save_still("whiteboard", whiteboard(), sizes)
     for name in WRITTEN:
@@ -1507,14 +1552,15 @@ def main():
     save_still("dog-sleep", dog("sleep"), sizes)
     save_still("doghouse", doghouse(False), sizes)
     save_still("doghouse-dog", doghouse(True), sizes)
-    for name, colors, step in (("cat", CAT, 200), ("office-cat", OFFICE_CAT, 120)):
-        sit = [cat("a", colors)] * 4 + [cat("b", colors)] * 4
+    for name, sit, walk, step, sleep in (
+            ("cat", [cat("a")] * 4 + [cat("b")] * 4, [cat_walk("a"), cat_walk("b")], 200, cat("sleep")),
+            ("office-cat", [office_cat(f) for f in ("a", "a", "a", "blink", "a", "b", "b", "b")],
+             [office_cat("run1"), office_cat("run2")], 120, office_cat("sleep"))):
         save_anim(f"{name}-r", sit, 500, sizes)
         save_anim(f"{name}-l", flip(sit), 500, sizes)
-        walk = [cat_walk("a", colors), cat_walk("b", colors)]
         save_strip(f"{name}-walk-r", walk, step, sizes)
         save_strip(f"{name}-walk-l", flip(walk), step, sizes)
-        save_still(f"{name}-sleep", cat("sleep", colors), sizes)
+        save_still(f"{name}-sleep", sleep, sizes)
     save_anim("rabbit", [rabbit("a"), rabbit("a"), rabbit("a"), rabbit("b"), rabbit("a"), rabbit("b")], 260, sizes)
     save_still("hedgehog", hedgehog(), sizes)
     save_strip("butterfly-a", [butterfly("a", "#ffd036"), butterfly("b", "#ffd036")], 140, sizes)
