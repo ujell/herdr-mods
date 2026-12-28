@@ -68,7 +68,8 @@ It follows your sun, your weather and the calendar:
 - A ginger cat sits with whoever's terminal you're looking at, the one with the focus: before
   their desk or in the waiting room. Switch to another, and it runs there. For a terminal
   without an agent it sits at its rack, for a tab opened on a subagent with that subagent's
-  agent. Every other machine's office has a cat of its own, and none leaves its building: when
+  agent. Every other machine's office has a cat of its own, which goes with its style: a gray
+  tabby, a tuxedo cat, a Siamese, a calico or a white one. None leaves its building: when
   you aren't looking at anyone there, it curls up and sleeps.
 
   ![Five agents at work, reading a book, writing on a sheet of paper, typing, and looking through binoculars, a ginger cat sitting before one of the desks; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)

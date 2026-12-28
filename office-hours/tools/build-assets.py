@@ -1173,38 +1173,55 @@ def cat_walk(frame):
     return sprite(g, CAT)
 
 
-# The office cat, drawn like the people: a big head, dark eyes, a blush; ginger with stripes.
-OFFICE_CAT = {"c": "#f6a656", "C": "#d9793a", "w": "#fff6e6", "p": "#f2a0a0", "k": "#3b2a2a", "r": "#f58a72", "n": "#d8606a"}
+# The office cats, drawn like the people: a big head, dark eyes, a blush. This machine's is
+# ginger with stripes; each style of the other machines' offices (STYLES in main.js) has
+# another. c: the fur, C: its stripes, w: the muzzle, p: in the ears, k: the eyes, r: the
+# blush, n: the nose; and what is like one of those unless a coat says otherwise, o: a patch
+# over one eye, e: the ears, t: the tail, T: its tip, h: the hind paws, b: the belly,
+# f: the front paws, x: shut eyes.
+OFFICE_CATS = {
+    "ginger": {"c": "#f6a656", "C": "#d9793a", "w": "#fff6e6", "p": "#f2a0a0", "k": "#3b2a2a", "r": "#f58a72", "n": "#d8606a"},
+    "gray": {"c": "#a3adbd", "C": "#6c7789", "w": "#f4f6fa", "p": "#f0a8b0", "k": "#2b2f3a", "r": "#e79aa4", "n": "#d8707c"},
+    "tuxedo": {"c": "#4a4658", "C": "#4a4658", "w": "#ffffff", "p": "#e08c9c", "k": "#ffd95a", "r": "#c97a8c", "n": "#e8808c", "T": "#ffffff", "h": "#ffffff", "x": "#1d1a26"},
+    "siamese": {"c": "#f7e8cd", "C": "#ead3ae", "w": "#8a6552", "p": "#c98f80", "k": "#3f8fe0", "r": "#eeb39c", "n": "#4a3028",
+                "e": "#6e4c3e", "t": "#6e4c3e", "h": "#6e4c3e", "f": "#6e4c3e", "b": "#fff6e6", "x": "#4a3028"},
+    "calico": {"c": "#fffaf0", "C": "#5a4a48", "w": "#fffaf0", "p": "#f2a0a0", "k": "#3b2a2a", "r": "#f8a898", "n": "#e0707a", "o": "#f0984a", "t": "#f0984a", "T": "#5a4a48"},
+    "white": {"c": "#ffffff", "C": "#e6e2f4", "w": "#ffffff", "p": "#ff9fc4", "k": "#22b4d8", "r": "#ffb0cc", "n": "#ff7fae", "x": "#5a5474"},
+}
+LIKE = {"o": "c", "e": "c", "t": "c", "T": "C", "h": "c", "b": "w", "f": "w", "x": "k"}
 OFFICE_CAT_HEAD = [  # its eyes go in after the fourth row
-    ".c......c.",
-    "cpc....cpc",
-    "cpccCCccpc",
-    "ccccCCcccc",
+    ".e......e.",
+    "epe....epe",
+    "epccCCoope",
+    "ccccCCoooo",
     "crwwnnwwrc",
     ".cwwwwwwc.",
 ]
-OFFICE_CAT_EYES = {"open": ["cckcccckcc"] * 2, "ahead": ["ccckcccckc"] * 2, "shut": ["cccccccccc", "cckcccckcc"]}
+OFFICE_CAT_EYES = {"open": ["cckcccokoo"] * 2, "ahead": ["ccckcccoko"] * 2, "shut": ["cccccccooo", "ccxcccoxoo"]}
 
 
-def office_cat(frame):
-    """The office cat: sitting, its tail to one side ("a") or the other way up ("b"), or
+def office_cat(frame, coat="ginger"):
+    """An office cat: sitting, its tail to one side ("a") or the other way up ("b"), or
     blinking ("blink"); running to the right ("run1", "run2"); curled up ("sleep")."""
+    colors = OFFICE_CATS[coat]
+    colors = {**{k: colors[like] for k, like in LIKE.items()}, **colors}
+
     def head(eyes):
         return OFFICE_CAT_HEAD[:4] + OFFICE_CAT_EYES[eyes] + OFFICE_CAT_HEAD[4:]
     if frame == "sleep":
-        return sprite(["..c....c......", ".cpc..cpc.....", ".cccCCcccccc..", "cckkcckkcCcCc.", "crwnnwrcccCcCc", ".cwwwwcccccccc", "..cccwwwCCccc."], OFFICE_CAT)
+        return sprite(["..e....e......", ".epe..epe.....", ".cccCCoooccc..", "ccxxcoxxcCcCc.", "crwnnwrcccCcCt", ".cwwwwcccccctt", "..tttfffTTttt."], colors)
     if frame.startswith("run"):
         g = [("." * 7) + r for r in head("ahead")] + [""] * 2
-        back = {2: "cc.....", 3: "Cc.....", 4: ".cc....", 5: "..ccccc", 6: "..cCcCc", 7: "..cCcCcc"}
+        back = {2: "tt.....", 3: "Tt.....", 4: ".tt....", 5: "..ccccc", 6: "..cCcCc", 7: "..cCcCcc"}
         for y, row in back.items():
             g[y] = row + g[y][len(row):]
-        g[8] = "..ccccccwwwwww..."
-        g[9] = ".cc..cc..ww..ww.." if frame == "run1" else "...cccc...wwww..."
-        return sprite(g, OFFICE_CAT)
-    tail = ["..", "cc", ".c", "cc"] if frame != "b" else [".c", ".c", "cc", "c."]
-    body = ["..cccccc..", "..cwwwwc..", ".ccwwwwcc.", ".wwccccww."]
-    g = [r + ".." for r in head("shut" if frame == "blink" else "open")] + [b[:9] + ("c" if i == 3 else b[9]) + t for i, (b, t) in enumerate(zip(body, tail))]
-    return sprite(g, OFFICE_CAT)
+        g[8] = "..ccccccbbbbbb..."
+        g[9] = ".hh..hh..ff..ff.." if frame == "run1" else "...hhhh...ffff..."
+        return sprite(g, colors)
+    tail = ["..", "tt", ".t", "tt"] if frame != "b" else [".t", ".t", "tt", "t."]
+    body = ["..cccccc..", "..cbbbbc..", ".ccbbbbcc.", ".ffccccff."]
+    g = [r + ".." for r in head("shut" if frame == "blink" else "open")] + [b[:9] + ("t" if i == 3 else b[9]) + t for i, (b, t) in enumerate(zip(body, tail))]
+    return sprite(g, colors)
 
 
 def written_sheet(n):
@@ -1332,13 +1349,16 @@ PEOPLE_SHEETS = {
     "events": ("watch", "bored", "glarel", "glarer", "stamp"),
     "doing": ("reading", "writing", "typing", "looking"),
 }
+CAT_DOES = ("r", "l", "walk-r", "walk-l", "sleep")
 THING_SHEETS = {
     # What the office always has ready.
     "s-office": ("laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "rack", "rack-busy",
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
                  "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN,
                  *(f"context-{n}" for n in range(1, 11)),
-                 "office-cat-r", "office-cat-l", "office-cat-walk-r", "office-cat-walk-l", "office-cat-sleep", "written-sheet"),
+                 *(f"office-cat-ginger-{does}" for does in CAT_DOES), "written-sheet"),
+    # The other machines' offices each have one of these.
+    **{f"s-office-cat-{coat}": tuple(f"office-cat-{coat}-{does}" for does in CAT_DOES) for coat in OFFICE_CATS if coat != "ginger"},
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
@@ -1554,8 +1574,8 @@ def main():
     save_still("doghouse-dog", doghouse(True), sizes)
     for name, sit, walk, step, sleep in (
             ("cat", [cat("a")] * 4 + [cat("b")] * 4, [cat_walk("a"), cat_walk("b")], 200, cat("sleep")),
-            ("office-cat", [office_cat(f) for f in ("a", "a", "a", "blink", "a", "b", "b", "b")],
-             [office_cat("run1"), office_cat("run2")], 120, office_cat("sleep"))):
+            *((f"office-cat-{coat}", [office_cat(f, coat) for f in ("a", "a", "a", "blink", "a", "b", "b", "b")],
+               [office_cat("run1", coat), office_cat("run2", coat)], 120, office_cat("sleep", coat)) for coat in OFFICE_CATS)):
         save_anim(f"{name}-r", sit, 500, sizes)
         save_anim(f"{name}-l", flip(sit), 500, sizes)
         save_strip(f"{name}-walk-r", walk, step, sizes)

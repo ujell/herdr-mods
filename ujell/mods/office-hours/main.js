@@ -129,18 +129,18 @@ const STATIONS = {
   pod: { w: 42, slots: [9], y: 0 },
   games: { w: 84, slots: [0, 58], y: 19 },
 };
-// Each other machine's office has a look of its own: floor, desks, screens and
+// Each other machine's office has a look of its own: floor, desks, screens, cat and
 // walls (from the room's color c). Machines get different ones while there are enough.
 const STYLES = [
-  { floor: "floor-concrete", desk: "desk-metal", screen: "monitor", hall: "#dfe3e8", trim: "#3a4150",
+  { cat: "gray", floor: "floor-concrete", desk: "desk-metal", screen: "monitor", hall: "#dfe3e8", trim: "#3a4150",
     wall: (c) => tint(c, 0.9), wain: (c) => tint(c, 0.75) },
-  { floor: "floor-checker", desk: "desk-white", screen: "laptop", hall: "#f4f5f7", trim: "#b9c1cc",
+  { cat: "tuxedo", floor: "floor-checker", desk: "desk-white", screen: "laptop", hall: "#f4f5f7", trim: "#b9c1cc",
     wall: (c) => tint(c, 0.95), wain: (c) => tint(c, 0.85) },
-  { floor: "floor-dark-wood", desk: "desk", screen: "monitor", hall: "#e8dcc8", trim: "#5a3a26",
+  { cat: "siamese", floor: "floor-dark-wood", desk: "desk", screen: "monitor", hall: "#e8dcc8", trim: "#5a3a26",
     wall: (c) => mix(tint(c, 0.8), "#e8d8bc", 0.5), wain: () => "#8a5a3c" },
-  { floor: "floor-carpet", desk: "desk", screen: "laptop", hall: "#e4efdc", trim: "#5a8a5a",
+  { cat: "calico", floor: "floor-carpet", desk: "desk", screen: "laptop", hall: "#e4efdc", trim: "#5a8a5a",
     wall: (c) => tint(c, 0.88), wain: () => "#cfe2c4" },
-  { floor: "floor-neon", desk: "desk-black", screen: "monitor", hall: "#3a3654", trim: "#7fe0ff",
+  { cat: "white", floor: "floor-neon", desk: "desk-black", screen: "monitor", hall: "#3a3654", trim: "#7fe0ff",
     wall: (c) => mix(c, "#24213a", 0.75), wain: (c) => mix(c, "#24213a", 0.6) },
 ];
 
@@ -754,13 +754,13 @@ export default class OfficeRooms extends View {
   // Every office has a cat of its own, which never leaves it. It sits on the corridor's floor
   // before whoever's terminal you're looking at, its middle at xu, and runs there when that
   // changes. With nobody there to look at (null) it sleeps where it is, at first in the hall.
-  // `office`: { machine (null: this one), x0, x1, hall (its middle) }; the cat's x is counted
+  // `office`: { machine (null: this one), coat, x0, x1, hall (its middle) }; the cat's x is counted
   // from x0, as the other machines' offices move when something before them grows.
   catAt(office, xu, cx) {
-    const { machine, x0, x1, hall } = office, key = machine ?? "";
+    const { machine, coat, x0, x1, hall } = office, key = machine ?? "", cat = `office-cat-${coat}`;
     const to = xu === null ? null : xu - x0;
     const c = this.cats[key] ??= { x: to, dir: 1, dur: 1, moving: false }; // x null: in the hall
-    const S = this.S, W = SIZE["office-cat-walk-r"][0], H = SIZE["office-cat-r"][1];
+    const S = this.S, W = SIZE[`${cat}-walk-r`][0], H = SIZE[`${cat}-r`][1];
     const x = c.x === null ? hall : Math.max(x0 + W / 2, Math.min(x1 - W / 2, x0 + c.x));
     // Render may not re-render itself: it sets off from a timer.
     if (to !== null && to !== c.x && to !== c.next) {
@@ -768,7 +768,7 @@ export default class OfficeRooms extends View {
       cx.timer.after(0, (cx) => this.runCat(key, x - x0, to, cx));
     }
     const side = c.dir > 0 ? "r" : "l";
-    const name = c.moving ? `office-cat-walk-${side}` : xu === null ? "office-cat-sleep" : `office-cat-${side}`;
+    const name = c.moving ? `${cat}-walk-${side}` : xu === null ? `${cat}-sleep` : `${cat}-${side}`;
     const [w, h] = SIZE[name];
     const whose = machine ? `${machine}'s cat` : "The office cat";
     // One box for all it does, so that it glides on from where it is.
@@ -2441,8 +2441,8 @@ export default class OfficeRooms extends View {
       .bg(`#141838${Math.round(dark * 0.1 * 255).toString(16).padStart(2, "0")}`)] : [];
 
     const cats = [
-      { machine: null, x0: 0, x1: lay.waitX + waitW, hall: lay.lobbyX + LOBBY_W / 2 },
-      ...lay.buildings.map((b) => ({ machine: b.name, x0: b.hall, x1: b.end, hall: b.hall + LOBBY_W / 2 })),
+      { machine: null, coat: "ginger", x0: 0, x1: lay.waitX + waitW, hall: lay.lobbyX + LOBBY_W / 2 },
+      ...lay.buildings.map((b) => ({ machine: b.name, coat: b.style.cat, x0: b.hall, x1: b.end, hall: b.hall + LOBBY_W / 2 })),
     ].map((o) => this.catAt(o, lookedAt?.machine === o.machine ? lookedAt.x : null, cx));
 
     this.started = true;
