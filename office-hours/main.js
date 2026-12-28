@@ -13,7 +13,7 @@ import { agents, focused, spaces, terminals, panes, exec, hc, window, machines a
 import { SIZE, STRIPS, SHEETS, PEOPLE_PER_OUTFIT, HATS_FIT, NOD } from "./assets.js";
 import { day, decorations, lookAt } from "./calendar.js";
 import { CHECKS, Checks } from "./checks.js";
-import { leftWaiting, settled, withTasks } from "./claude.js";
+import { leftWaiting, outOfQuota, settled, withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tagLeft } from "./folders.js";
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
@@ -319,13 +319,14 @@ function quotaOf(a, machine, now) {
   return machine || props()?.demo?.only === true ? null : leftOf(fromCore(QUOTA)?.[ownerOf(a, modelOf(a))], now);
 }
 // Claude Code and Codex don't say that a turn ended for want of quota: who is idle with nothing
-// left is out of it. (Copilot's month being used up doesn't stop its agents.)
+// left is out of it, as is a Claude its limit stopped (`out`, see claude.js). (Copilot's month
+// being used up doesn't stop its agents.)
 function withQuota(a, machine, now) {
   if (a.error || a.status !== "idle" || (a.app !== "claude-code" && a.app !== "codex")) return a;
   const q = quotaOf(a, machine, now);
-  if (q?.left !== 0) return { ...a, error: null }; // or not any more
+  if (!a.out && q?.left !== 0) return { ...a, error: null }; // or not any more
   // By the minute: the same reset may be read with other seconds.
-  return { ...a, error: { kind: "limit", at: Math.round((q.resets ?? 0) / 60000), message: `out of quota${q.resets ? ` until ${when(q.resets, now)}` : ""}` } };
+  return { ...a, error: { kind: "limit", at: Math.round((q?.resets ?? 0) / 60000), message: `out of quota${q?.resets ? ` until ${when(q.resets, now)}` : ""}` } };
 }
 
 function outfitOf(a) {
@@ -661,11 +662,14 @@ export default class OfficeRooms extends View {
     this.errand("courier", door, x, speed, 900, () => { this.parcels = this.parcels.filter((k) => k !== addr); }, (cx) => this.callCourier(cx), cx);
   }
 
-  // Herdr's agents, those done that only left a shell running (see claude.js).
+  // Herdr's agents, those done that only left a shell running, and those idle that their usage
+  // limit stopped (see claude.js).
   people() {
     const helper = core(), at = new Map(terminals().map((t) => [t.address, t]));
+    const machineOf = new Map(spaces().map((s) => [s.id, s.machine ?? null])), now = Date.now();
     return agents().map((a) => {
       const t = at.get(a.address);
+      if (a.status === "blocked") return outOfQuota(a, { msg: t?.report?.msg, left: quotaOf(a, machineOf.get(a.space), now)?.left });
       return settled(a, { msg: t?.report?.msg, turn: t?.turn, tasks: helper?.claude.tasks(t?.labels), background: this.background?.[a.address] });
     });
   }

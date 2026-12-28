@@ -1,7 +1,7 @@
 // What Claude Code has running, as its agent shows it.
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { leftWaiting, settled, withTasks } from "../claude.js";
+import { leftWaiting, outOfQuota, settled, withTasks } from "../claude.js";
 import { claudeTasks } from "../../ujell-core/claude.js";
 
 const label = (kind, title) => JSON.stringify({ kind, title });
@@ -53,6 +53,20 @@ test("it isn't done in its turn, with a subagent at work, or with a task nobody 
   assert.equal(settled(claude, { background: "Something" }), claude);
   const other = { address: "t2", app: "opencode", status: "idle" };
   assert.equal(settled(other, { tasks: shell, background: "A subagent" }), other);
+});
+
+test("stopped by its usage limit it's out of quota, not waiting for you", () => {
+  const blocked = { ...claude, status: "blocked" };
+  for (const given of [{ msg: "dialog open", left: 0 }, { left: 1 }, { msg: "Usage limit reached" }]) {
+    const a = outOfQuota(blocked, given);
+    assert.deepEqual([a.status, a.out], ["idle", true]);
+  }
+  // It asks you something, has quota left, or nobody knows how much: it needs you.
+  for (const msg of ["permission prompt", "input needed", "sandbox request", "goal proposal"]) assert.equal(outOfQuota(blocked, { msg, left: 0 }), blocked);
+  for (const left of [40, undefined, null]) assert.equal(outOfQuota(blocked, { msg: "dialog open", left }), blocked);
+  assert.equal(outOfQuota(busy, { left: 0 }), busy);
+  const other = { address: "t2", app: "opencode", status: "blocked" };
+  assert.equal(outOfQuota(other, { left: 0 }), other);
 });
 
 test("without ujell core an agent is as Herdr tells it", () => {

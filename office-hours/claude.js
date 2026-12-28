@@ -29,5 +29,20 @@ export function settled(a, { msg, turn, tasks, background } = {}) {
   return { ...a, status: "done", turn: turn ?? null, left: tasks?.[0]?.title ?? background ?? "a shell" };
 }
 
+// What Claude says it's blocked by when it asks you something: a "permission prompt", "input
+// needed", a "sandbox request", a "goal proposal".
+const ASKS = /permission|input|question|approv|request|proposal|plan\b/i;
+const LIMIT = /\b(?:usage|session|weekly|5-hour) limit\b/i;
+
+// Claude stopped by its usage limit: it opens a menu about that and calls itself blocked, but
+// there's nothing to do for you until the limit resets. So it's idle, and `out` of quota. `left`:
+// percent of its quota, null when unknown; the last number read may be from just before the end.
+// One that asks you something still does: usage credits may let it go on.
+export function outOfQuota(a, { msg, left } = {}) {
+  if (!isClaude(a) || a.status !== "blocked") return a;
+  const none = Number.isFinite(left) && left <= 1 && !ASKS.test(msg ?? "");
+  return none || LIMIT.test(msg ?? "") ? { ...a, status: "idle", out: true } : a;
+}
+
 // Once you've checked on it, it's at its desk, waiting on what it left running.
 export const leftWaiting = (a) => (a.left ? { ...a, status: "working", waiting: true, task: a.left } : a);

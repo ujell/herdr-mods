@@ -61,7 +61,10 @@ It follows your sun, your weather and the calendar:
   When the quota starts over, they stretch and cheer. Waving for you, being done and
   waiting on a command always come first. Hover the sticker for each limit and when it
   resets. A Claude Code or Codex agent that is idle with nothing left puts its head on
-  the desk and walks off under a rain cloud. See [Quota](#quota) for whose is known.
+  the desk and walks off under a rain cloud. So does Claude Code when its usage limit
+  stopped it: it calls itself blocked then, but there's nothing for you to do. If it still
+  waits for you once the limit has reset, or asks you something, it waves as usual.
+  See [Quota](#quota) for whose is known.
 - A working agent acts out what it does: it reads a book, writes on a sheet of paper when it
   edits files, hammers the keys when it runs a command, and looks around through
   binoculars when it is on the web. While it thinks, it goes on with what it did last. For
