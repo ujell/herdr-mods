@@ -71,7 +71,7 @@ It follows your sun, your weather and the calendar:
   agent. Every other machine's office has a cat of its own, which goes with its style: a gray
   tabby, a tuxedo cat, a Siamese, a calico or a white one. None leaves its building: when
   you aren't looking at anyone there, it curls up and sleeps. The ginger one goes to its bed
-  for that, beside the free rooms' door.
+  for that, in the waiting room.
 
   ![Five agents at work, reading a book, writing on a sheet of paper, typing, and looking through binoculars, a ginger cat sitting before one of the desks; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
 

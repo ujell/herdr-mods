@@ -53,6 +53,8 @@ const SPEED = 5 / 120;    // walking, u per ms
 const CAT_Y = 65;        // the office cat's feet, in the corridor
 const CAT_SPEED = 0.12, CAT_MS = 1500; // it runs, and is never longer on the way than this
 const CAT_BED_MS = 2000; // so long after you looked away it goes to bed
+const CAT_HOP_MS = 250;  // from the corridor to its bed, or back
+const BED_X = 5, BED_Y = 48; // its bed in the waiting room: from the room's left, and its bottom
 const TRIP_MS = 3000;    // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
@@ -761,7 +763,8 @@ export default class OfficeRooms extends View {
   // move when something before them grows.
   catAt(office, xu, cx) {
     const { machine, coat, x0, x1, home, bed } = office, key = machine ?? "", cat = `office-cat-${coat}`;
-    const c = this.cats[key] ??= { x: xu === null ? null : xu - x0, dir: 1, dur: 1, moving: false }; // x null: at home
+    // x null: at home; up: in its bed, or on the hop there, not in the corridor.
+    const c = this.cats[key] ??= { x: xu === null ? null : xu - x0, up: Boolean(bed) && xu === null, dir: 1, dur: 1, moving: false };
     const to = xu !== null ? xu - x0 : bed ? null : c.x;
     const S = this.S, W = SIZE[`${cat}-walk-r`][0], H = SIZE[`${cat}-r`][1];
     const x = c.x === null ? home : Math.max(x0 + W / 2, Math.min(x1 - W / 2, x0 + c.x));
@@ -779,22 +782,29 @@ export default class OfficeRooms extends View {
     const whose = machine ? `${machine}'s cat` : "The office cat";
     const up = asleep && bed ? 3 : 0; // on the cushion
     // One box for all it does, so that it glides on from where it is.
-    return div().id(`office-cat-${key}`).absolute().left(this.ox + (x - W / 2) * S).top(this.oy + (CAT_Y - H) * S).w(W * S).h(H * S)
-      .transition("left", { duration: c.dur, easing: "linear" })
+    return div().id(`office-cat-${key}`).absolute().left(this.ox + (x - W / 2) * S).top(this.oy + ((c.up ? BED_Y - 1 : CAT_Y) - H) * S).w(W * S).h(H * S)
+      .transition("left", { duration: c.dur, easing: "linear" }).transition("top", { duration: c.dur, easing: "linear" })
       .tooltip(asleep ? `${whose}, asleep` : xu === null ? `${whose}, off to bed` : `${whose}, with the one you're looking at`)
       .child(div().absolute().left((W - w) / 2 * S).top((H - h - up) * S).w(w * S).h(h * S).child(this.figure(name)));
   }
 
-  // To x, or home (null).
+  // To x, or to its bed (null): out of the bed first, along the corridor, and into the bed last.
   runCat(key, from, x, home, cx) {
-    const way = (x ?? home) - from, dur = Math.max(200, Math.min(CAT_MS, Math.abs(way) / CAT_SPEED));
-    const c = this.cats[key] = { x, dir: way > 0 ? 1 : -1, dur, moving: true };
-    cx.notify();
-    cx.timer.after(dur, (cx) => {
-      if (this.cats[key] !== c) return; // off to someone else already
-      Object.assign(c, { dur: 1, moving: false });
+    const was = this.cats[key], way = (x ?? home) - from, dir = way > 0 ? 1 : -1;
+    const legs = [{ x, up: false, dur: Math.max(200, Math.min(CAT_MS, Math.abs(way) / CAT_SPEED)) }];
+    if (was.up) legs.unshift({ x: was.x, up: false, dur: CAT_HOP_MS });
+    if (x === null) legs.push({ x, up: true, dur: CAT_HOP_MS });
+    const go = ([leg, ...rest], cx) => {
+      const c = this.cats[key] = { ...leg, dir, moving: true, next: x };
       cx.notify();
-    });
+      cx.timer.after(leg.dur, (cx) => {
+        if (this.cats[key] !== c) return; // off to someone else already
+        if (rest.length) return go(rest, cx);
+        Object.assign(c, { dur: 1, moving: false });
+        cx.notify();
+      });
+    };
+    go(legs, cx);
   }
 
   // A rectangle in art pixels.
@@ -993,7 +1003,7 @@ export default class OfficeRooms extends View {
     const lobbyX = x;
     const waitX = lobbyX + LOBBY_W + DIVIDER;
     const stations = [];
-    let sx = waitX + 8, places = 0;
+    let sx = waitX + BED_X + SIZE["cat-bed"][0] + 6, places = 0; // the cat's bed comes first
     // Only as many as it takes for everyone; someone on a break can switch to
     // a place left over, if there is one.
     for (let k = 0; places < seats || k < keep; k++) {
@@ -2448,14 +2458,16 @@ export default class OfficeRooms extends View {
     const shade = dark > 0 ? [div().absolute().left(0).top(0).size_full()
       .bg(`#141838${Math.round(dark * 0.1 * 255).toString(16).padStart(2, "0")}`)] : [];
 
-    // The ginger cat's bed stands beside the free rooms' door, its rim before the cat.
-    const [bedW, bedH] = SIZE["cat-bed"], bedX = lay.waitX + 4 + bedW / 2;
+    // The ginger cat's bed stands in the waiting room, its rim before the cat.
+    const [bedW, bedH] = SIZE["cat-bed"], bedX = lay.waitX + BED_X + bedW / 2;
     const cats = [
       { machine: null, coat: "ginger", x0: 0, x1: lay.waitX + waitW, home: bedX, bed: true },
       ...lay.buildings.map((b) => ({ machine: b.name, coat: b.style.cat, x0: b.hall, x1: b.end, home: b.hall + LOBBY_W / 2 })),
     ].map((o) => this.catAt(o, lookedAt?.machine === o.machine ? lookedAt.x : null, cx));
-    cats.unshift(this.img("cat-bed", bedX - bedW / 2, CAT_Y + 1 - bedH));
-    cats.push(this.img("cat-bed-front", bedX - bedW / 2, CAT_Y + 1 - bedH));
+    couchFront.push(this.img("cat-bed", bedX - bedW / 2, BED_Y - bedH));
+    // In it, the cat is in the dark like the rest of the room when the lights are off.
+    if (this.cats[""].up && !this.cats[""].moving) couchFront.push(cats.shift());
+    couchFront.push(this.img("cat-bed-front", bedX - bedW / 2, BED_Y - bedH));
     // With nobody in an office (the last one out turns off the lights) its hall and corridor
     // are dim, cat and all. The rooms there have the lights off already.
     const dims = [];
