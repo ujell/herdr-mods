@@ -15,7 +15,7 @@ import { day, decorations, lookAt } from "./calendar.js";
 import { CHECKS, Checks } from "./checks.js";
 import { withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
-import { cable, filesTag, filesTip, glaring, pushed, sharing, sideOf } from "./folders.js";
+import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tagLeft } from "./folders.js";
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
 import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, stageOf, startedOver, when } from "./quota.js";
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
@@ -1836,8 +1836,10 @@ export default class OfficeRooms extends View {
       for (const x of knots) desks.push(this.box(x - kw / 2, y + 1 - kh / 2, kw, kh).id(`knot-${i}-${x}`)
         .tooltip(`${s.agents.length} agents work in the same folder, with ${filesTag(s.changes)} changed there.\nThey may overwrite each other's work:\n${who}${filesTip(s)}`)
         .child(this.picture("cable-knot").size_full()));
-      // How many files, on a tag like a warning's, beside the middle knot.
-      desks.push(this.box(knots[knots.length >> 1] + kw / 2 - 1, y - 2, 30, 7).flex().items_center().child(
+      // How many files, on a tag like a warning's, beside the middle knot: right of it, or left
+      // when the office cat sits there.
+      const knot = knots[knots.length >> 1], left = tagLeft(knot, deskOf[looking]?.cx);
+      desks.push(this.box(left ? knot - kw / 2 + 1 - TAG_W : knot + kw / 2 - 1, y - 2, TAG_W, 7).flex().items_center().when(left, (el) => el.justify_end()).child(
         div().px(1.5 * S).h(6 * S).flex().items_center().bg("#ffd36a").border_1().border_color(OUTLINE).rounded(1.5 * S)
           .text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap().child(filesTag(s.changes))));
     });

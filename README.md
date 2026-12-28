@@ -21,6 +21,17 @@ answer whoever needs you, and look at what they changed. And they get a pixel-ar
 Each mod’s README covers installation, setup, and verification. To get them all, see
 [Install everything](#install-everything).
 
+## Get it all as one layout
+
+![A dark Herdr window: spaces with their agents in the sidebar, a pixel-art office above the terminal, the changed files beside it, and a line at the bottom for an agent that wants permission](ujell/preview.png)
+
+The folder [`ujell`](ujell/RECIPE.md) is a finished Herdr layout with nine of these mods in place. To
+add it, ask your agent in Herdr: *Add the layout in the `ujell` folder of github.com/ujell/herdr-mods,
+the way `~/.config/herdr-app/AGENTS.md` describes.* Your own layout stays; `ctrl-shift-l`
+(`cmd-shift-l` on macOS) switches between them. Or take only the mods you like, see below.
+
+[More about the layout](ujell/RECIPE.md)
+
 ## Your agents have an office
 
 ![A pixel-art office: two rooms with agents at their desks, two more chatting on a sofa, and a garden with blossoming trees](docs/office-hours.png)

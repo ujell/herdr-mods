@@ -1,7 +1,7 @@
 // Pushes, and agents that share a folder.
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { GLARE_EVERY, cable, glaring, pushed, sharing, sideOf } from "../folders.js";
+import { GLARE_EVERY, cable, glaring, pushed, sharing, sideOf, tagLeft } from "../folders.js";
 
 const at = (more) => ({ commit: "c1", branch: "main", upstream: true, ahead: 0, ...more });
 
@@ -26,6 +26,10 @@ test("agents share a folder while at least two work there with changes", () => {
 
 test("the cable goes from the first desk to the last, a knot between each two", () => {
   assert.deepEqual(cable([90, 10, 50]), { from: 10, to: 90, plugs: [10, 50, 90], knots: [30, 70] });
+});
+
+test("the tag goes left of the knot when the cat sits right of it", () => {
+  assert.deepEqual([10, 58, 110, undefined].map((cat) => tagLeft(47, cat)), [false, true, false, false]);
 });
 
 test("they glare at the nearest one, all in the same block", () => {

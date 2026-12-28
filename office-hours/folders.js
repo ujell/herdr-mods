@@ -35,6 +35,10 @@ export function cable(xs) {
 
 // The changed files on the cable's tag and, by name, in its tooltip.
 export const filesTag = (n) => `${n} file${n === 1 ? "" : "s"}`;
+// The tag's place is this wide, right of the cable's knot; left of it when the office cat, 16 wide
+// and with its middle at `cat`, would sit on it.
+export const TAG_W = 30;
+export const tagLeft = (knot, cat) => cat > knot && cat < knot + 5 + TAG_W + 8;
 export function filesTip({ changes, files }) {
   const more = changes - files.length;
   return files.length ? `\nChanged there:\n${files.join("\n")}${more > 0 ? `\nand ${more} more` : ""}` : "";

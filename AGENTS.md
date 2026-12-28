@@ -32,6 +32,11 @@
     when its looks change, add a scene for a new mod, and look at the result.
     Never use a capture of a real window: it shows private projects and hosts.
     Give each picture a text description.
+- [`ujell/`](ujell/RECIPE.md) is the layout shared at herdr.dev/layouts, with its own copies of the
+  mods in it. Don't edit those: change the mod, then run `node docs/tools/layout.mjs`
+  (`--check` says whether they differ) and commit both. Keep its `RECIPE.md` true to what the
+  layout does. Its `preview.png` is a real Herdr window, but one with a home folder and
+  core of its own and made-up projects, never the maintainer's.
 - Include every new mod in the settings panel, [`ujell-mod-settings`](ujell-mod-settings/README.md):
   its entry on the welcome page (`MODS`), where its block goes in a layout
   (`BLOCKS` and `addMod`), what it still needs from the user (`statusOf`), a tab
