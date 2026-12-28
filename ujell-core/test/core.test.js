@@ -7,7 +7,8 @@ const session = { id: "root", model: { providerID: "openai", id: "gpt-6.1-sol" }
   time: { created: 5 }, tokens: { input: 1200, output: 300, cache: { read: 4100 } } };
 const look = { jobs: [{ id: "j", kind: "subagent", status: "running", sessionID: "root", childSessionID: "kid", description: "Look around", agent: "explore" }],
   records: { t1: { records: { root: {} } }, "box/t1": { foreground: { argv: ["/opt/opencode"] } } },
-  sessions: [session, { id: "kid", parentID: "root" }], active: { root: {} }, shells: { t1: true }, errors: { t1: { since: 1, error: null } } };
+  sessions: [session, { id: "kid", parentID: "root" }], active: { root: {} }, shells: { t1: true }, errors: { t1: { since: 1, error: null } },
+  contexts: { t1: { used: 40, size: 200000 } }, doing: { t1: "run" } };
 const agents = [{ address: "t1", app: "opencode" }, { address: "t2", app: "claude-code" }];
 
 test("before the first look there is nothing, and nothing breaks", () => {
@@ -50,5 +51,7 @@ test("shares by terminal what the office and quick answer read", () => {
     "opencode.tokens": { t1: 6000 },
     "opencode.shells": { t1: true },
     "opencode.errors": { t1: { since: 1, error: null } },
+    "opencode.context": { t1: { used: 40, size: 200000 } },
+    "opencode.doing": { t1: "run" },
   });
 });

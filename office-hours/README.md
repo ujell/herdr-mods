@@ -60,6 +60,19 @@ It follows your sun, your weather and the calendar:
   waiting on a command always come first. Hover the sticker for each limit and when it
   resets. A Claude Code or Codex agent that is idle with nothing left puts its head on
   the desk and walks off under a rain cloud. See [Quota](#quota) for whose is known.
+- A working agent acts out what it does: it reads a book, writes on a notepad when it
+  edits files, hammers the keys when it runs a command, and looks around through
+  binoculars when it is on the web. While it thinks, it goes on with what it did last. For
+  Claude Code and OpenCode; see [Context and activity](#context-and-activity) for what
+  Claude needs.
+- A spotlight is on the terminal you're looking at, the one with the focus: at its agent's
+  desk, in the waiting room, or on the way between them. A terminal without an agent has
+  it on its rack, and a tab opened on a subagent on that subagent's agent.
+
+  ![Five agents at work, reading a book, writing on a notepad, typing, and looking through binoculars, one of them in a spotlight; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
+
+- The books on a desk are how full the agent's context is: one for every 10%. Hover
+  them for the percentage.
 - Idle agents get up and walk along the corridor at the front to the waiting
   room, with a tag in their space's color. It grows with them: a sofa (where
   they chat, or doze when alone), a coffee machine, a snack machine, a nap
@@ -114,7 +127,8 @@ space. It starts clean at midnight.
   fetches it.
 - When two or more agents work in the same checkout while it has changes not committed, a
   tangled cable lies between their desks, and now and then they glare at each other: they
-  may overwrite each other's work. Hover the knot for who and how many files. Worktrees
+  may overwrite each other's work. A tag on it says how many files are changed; hover the
+  knot for who works there and the first few files by name. Worktrees
   are checkouts of their own, so they don't count.
 
 All of it comes with the git lamps' look every 15 seconds, so it may be that late. If
@@ -188,7 +202,9 @@ comes with six different people.
 Desks fill up as a session goes on, in six steps: papers; a mug; books and a
 phone; a folder under the books and a pile of books behind the desk; a tall
 stack of paper, a second pile and paper balls on the floor; a higher pile,
-another mug and more paper balls (the desk's flowers make way). An OpenCode
+another mug and more paper balls (the desk's flowers make way). Where it's known how
+full the context is, the books on the desk are for that alone, and the session's
+piles stand on the floor at the right. An OpenCode
 session counts by its tokens (100k, 400k, 1M, 2.5M, 6M, 15M), from the shared
 `opencode.tokens` key that [ujell core](../ujell-core/README.md) writes. Other
 agents, and all of them without the core, count by time (10
@@ -234,6 +250,20 @@ A sticker on each desk names who provides the
 model: OpenCode's provider, or `anthropic` for Claude Code (hover it for the
 full model).
 
+### Context and activity
+
+| Agent | Books (context) | What it acts out |
+|---|---|---|
+| OpenCode | the tokens of its last answer, of what its model's context holds | its last tool, looked at every three seconds |
+| Claude Code | what Claude tells its status line: the share of what fits before it compacts the conversation | each tool call, by a hook |
+| Others | not known: books come with a long session, as part of the mess | not known: it sits at its laptop |
+
+Both need [ujell core](../ujell-core/README.md), and work for agents on other machines
+too. Claude Code needs [a status line and a hook](../ujell-core/README.md#claudes-context-and-what-it-does)
+on each machine it runs on. Only the percentage, the context's size and the kind of thing
+an agent does are passed on, never a file's name, a command or a prompt. A demo agent can
+give its `context`, a percentage, and what it is `doing`: `read`, `edit`, `run` or `web`.
+
 ### Quota
 
 The bar shows the limit with the least left, of Claude's five hours and week for
@@ -258,8 +288,9 @@ What is needed:
 | For | You need |
 |---|---|
 | The office | Herdr 0.1.21 or newer, and [a layout that shows it](#setup) |
-| Git lamps, commits, pushes and shared folders, and OpenCode's subagents, errors and model outfits | [ujell core](../ujell-core/README.md) in the layout; without it there are none of these, the board counts no commits, and OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
+| Git lamps, commits, pushes and shared folders, and OpenCode's subagents, errors, model outfits, context and what it does | [ujell core](../ujell-core/README.md) in the layout; without it there are none of these, the board counts no commits, and OpenCode agents have no screens for subagents and plain clothes, and just leave when their model gives an error |
 | Claude Code's subagents and background commands | ujell core, and the [five hooks in Claude's settings](../spaces-extended/README.md#claude-codes-subagents) that come with Spaces extended, on each machine Claude runs on; without them these screens and racks never appear, and nothing says so |
+| How full Claude's context is, and what it does | ujell core, and [its status line and one more hook](../ujell-core/README.md#claudes-context-and-what-it-does) in Claude's settings, on each machine Claude runs on; without them Claude's desks have no books for the context, and it only sits at its laptop |
 | Claude's quota | ujell core, and the Claude Code status line of Herdr's Agent Usage (its settings, Subscriptions, Claude Code statusline), on this computer; without it Claude's stickers stay plain. If Herdr's sidebar shows Claude's limits, it's there already |
 | Copilot's quota | ujell core, and Herdr's Agent Usage in the layout; without it these stickers stay plain |
 | Codex's quota | ujell core; on Windows it runs PowerShell |
@@ -270,7 +301,7 @@ your OS. They stop if the mod is already installed.
 **macOS / Linux**
 
 ```sh
-test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/checks.js office-hours/claude.js office-hours/festive.js office-hours/folders.js office-hours/frames.js office-hours/quota.js office-hours/today.js office-hours/trouble.js office-hours/waits.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
+test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/mods/office-hours && cp -R office-hours/main.js office-hours/mod.json office-hours/assets.js office-hours/calendar.js office-hours/checks.js office-hours/claude.js office-hours/festive.js office-hours/folders.js office-hours/frames.js office-hours/quota.js office-hours/today.js office-hours/trouble.js office-hours/waits.js office-hours/work.js office-hours/assets ~/.config/herdr-app/mods/office-hours/
 ```
 
 **Windows (PowerShell)**
@@ -279,7 +310,7 @@ test ! -e ~/.config/herdr-app/mods/office-hours && mkdir -p ~/.config/herdr-app/
 $dest = "$env:USERPROFILE\.config\herdr-app\mods\office-hours"
 if (Test-Path $dest) { throw "office-hours is already installed" }
 New-Item -ItemType Directory -Path $dest | Out-Null
-Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\checks.js, office-hours\claude.js, office-hours\festive.js, office-hours\folders.js, office-hours\frames.js, office-hours\quota.js, office-hours\today.js, office-hours\trouble.js, office-hours\waits.js -Destination $dest
+Copy-Item office-hours\main.js, office-hours\mod.json, office-hours\assets.js, office-hours\calendar.js, office-hours\checks.js, office-hours\claude.js, office-hours\festive.js, office-hours\folders.js, office-hours\frames.js, office-hours\quota.js, office-hours\today.js, office-hours\trouble.js, office-hours\waits.js, office-hours\work.js -Destination $dest
 Copy-Item office-hours\assets -Destination $dest -Recurse
 ```
 
@@ -424,7 +455,7 @@ agent can `arrive` and `leave` so many seconds after the office opens, and
 a working one with `"waiting": true` waits on a shell. A demo agent's `git`
 (`"clean"`, `"changes"`, `"ahead"`, `"behind"` or `"conflict"`) lights its
 lamp, and `"terminals"` adds racks: `[{ "space": "d1", "name": "npm",
-"running": true }]`. A blocked one has `waited` so many minutes; those with the same
+"running": true }]`. An agent or a rack with `"looking": true` has the spotlight. A blocked one has `waited` so many minutes; those with the same
 `folder` (and `git`) share it; `stamps` and `ships` show a commit and a parcel all the
 time. `"today"` fills the whiteboard: `{ "done": 12, "commits": 5, "waited": 80 }`
 (minutes). `"connected"` (a number) sets how many computers the

@@ -15,12 +15,13 @@ import { day, decorations, lookAt } from "./calendar.js";
 import { CHECKS, Checks } from "./checks.js";
 import { withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
-import { cable, glaring, pushed, sharing, sideOf } from "./folders.js";
+import { cable, filesTag, filesTip, glaring, pushed, sharing, sideOf } from "./folders.js";
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
 import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, stageOf, startedOver, when } from "./quota.js";
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
 import { Troubles } from "./trouble.js";
 import { Waits, long } from "./waits.js";
+import { booksOf, contextOf, contextTip, doingOf, doingPose, doingText } from "./work.js";
 
 // The ujell-core mod while it runs, else null: see ../ujell-core/core.js. The office is open
 // without it, but knows less: no git lamps, no subagents, and no OpenCode models, errors or tokens.
@@ -78,6 +79,8 @@ const TOKENS = "opencode.tokens";      // OpenCode sessions' tokens, from the co
 const SHELLS = "opencode.shells";
 const SHELL_MSG = /\bshells?\b.*\bstill running\b/i;
 const ERRORS = "opencode.errors"; // how OpenCode terminals' last turns ended, from the core (see trouble.js)
+const CONTEXT = "opencode.context"; // how full OpenCode terminals' contexts are, from the core (see work.js)
+const DOING = "opencode.doing"; // and what they do right now
 const QUOTA = "agents.quota"; // what is used of the subscriptions of the agents here, from the core (see quota.js)
 const BG_EVERY = 10000; // how often agents whose turn ended are asked for background tasks
 const REMOTE_CLIENTS = "remote.clients"; // { count, unknown, tip }: other computers connected, from the remote-clients mod
@@ -189,6 +192,16 @@ function subagentsOf(a) {
 // already, so it's no agent of its own.
 const viewers = () => new Set(Object.values(fromCore(SUBAGENTS) ?? {}).flat().map((s) => s?.viewer).filter(Boolean));
 
+// The terminal you're looking at, or null: in such a tab, the subagent's agent. The demo says
+// who it is.
+function lookingAt() {
+  const fake = demo(), made = [...fake.agents, ...fake.terminals].find((t) => t.looking);
+  if (made || fake.only) return made?.address ?? null;
+  const here = focused()?.terminal ?? null;
+  const owner = here && Object.entries(fromCore(SUBAGENTS) ?? {}).find(([, subs]) => subs?.some?.((s) => s?.viewer === here));
+  return owner ? owner[0] : here;
+}
+
 // A room's desks: each agent's slot, wider by a screen per subagent shown (the
 // first on the right, the second on the left, the third on the right again), and
 // by the git lamp right of the desk when its folder is a repository (r.lamps).
@@ -240,7 +253,8 @@ function gitTip(g, branch) {
 // "changes", "ahead", "behind" or "conflict". "terminals" adds terminals that
 // aren't agents: [{ "space": "d1", "name": "npm", "running": true }]. An idle or done
 // demo agent may have an "error": "limit" or "error"; any may have a "quota", the
-// percentage left. A blocked one may have waited so many minutes ("waited"); those with the
+// percentage left, and a "context", the percentage full. A working one may be "doing": "read",
+// "edit", "run" or "web". A blocked one may have waited so many minutes ("waited"); those with the
 // same "folder" work in one; "stamps" and "ships" have one commit or push all the time.
 // "today" is what's on the whiteboard: { "done": 12, "commits": 5, "waited": 80 } (minutes).
 const OPENED = Date.now();
@@ -258,7 +272,7 @@ function demo() {
   })).filter((a) => !(Number(a.arrive) > now) && !(Number(a.leave) <= now));
   const terms = (Array.isArray(d.terminals) ? d.terminals : []).map((t, i) => ({
     address: `demo-t/${i}`, pane: null, tab: null, space: t.space, title: t.name ?? "zsh",
-    program: { name: t.running ? (t.name ?? "npm") : "zsh", shell: !t.running },
+    program: { name: t.running ? (t.name ?? "npm") : "zsh", shell: !t.running }, looking: t.looking === true,
   }));
   return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, terminals: terms, only: d.only === true, today: d.today,
     connected: Number.isFinite(d.connected) ? d.connected : undefined,
@@ -734,6 +748,13 @@ export default class OfficeRooms extends View {
       .child(after(layer(), 0.74).child(frame(2)));
   }
 
+  // The light on the terminal you're looking at, its middle at xu and its pool ending at yu.
+  // It stands still, so it costs nothing while it's there.
+  spotlight(xu, yu) {
+    const [w, h] = SIZE.spotlight;
+    return this.img("spotlight", xu - w / 2, yu - h);
+  }
+
   // A rectangle in art pixels.
   box(xu, yu, wu, hu) {
     const S = this.S;
@@ -754,6 +775,12 @@ export default class OfficeRooms extends View {
     const helper = core();
     const labels = new Map(fake.only ? [] : terminals().map((t) => [t.address, t.labels]));
     const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), helper?.claude.tasks(labels.get(a.address))));
+    // How full its context is, and what it does right now.
+    const contexts = fromCore(CONTEXT), does = fromCore(DOING);
+    const withWork = (a) => {
+      const from = { labels: labels.get(a.address), claude: helper?.claude };
+      return { ...a, context: contextOf(a, { ...from, opencode: contexts }), doing: doingOf(a, { ...from, opencode: does }) };
+    };
     // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
     const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
     const now = Date.now();
@@ -761,7 +788,7 @@ export default class OfficeRooms extends View {
     const looking = fake.only ? null : this.checkOn(now);
     const unlessChecked = (a) => (this.checks.waiting(a) ? { ...a, status: "done" } : a);
     const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space)))
-      .map((a) => unlessChecked(withQuota(a, machineOf.get(a.space), now)));
+      .map((a) => withWork(unlessChecked(withQuota(a, machineOf.get(a.space), now))));
     const place = (a) => (this.trip[a.address] ? (this.trip[a.address].to === "desk" ? "coming" : null) : this.spot[a.address] === "desk" ? "desk" : null);
     const due = [this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now), this.waits.look(everyone, now), looking].filter((ms) => ms !== null);
     this.changeDue = due.length ? Math.min(...due) : null;
@@ -1227,7 +1254,7 @@ export default class OfficeRooms extends View {
     // Who works in the same folder as someone else, with changes there not committed.
     const shares = sharing(list.filter((a) => deskOf[a.address]), (a) => {
       const r = repo(a), g = r && this.stateOf(r);
-      return g ? { key: this.checkouts[r.key] ?? r.key, changes: g.changes + g.conflicts } : null;
+      return g ? { key: this.checkouts[r.key] ?? r.key, changes: g.changes + g.conflicts, files: g.files } : null; // a core from before has no files
     });
     const glares = {}; // address -> the side the other one is on
     for (const s of shares) {
@@ -1252,10 +1279,13 @@ export default class OfficeRooms extends View {
       const q = quota[a.address], glare = glares[a.address];
       if (glare) this.tiring = true;
       if (glare && glaring(this.ticks, BLOCK)) return `glare${glare}`;
-      if (!q || (!q.stage && q.since === null)) return "idle";
+      // What it does right now, unless it's time for a yawn.
+      const usual = (pose) => (a.doing && (pose === "idle" || pose === "tired") ? doingPose(a.doing) : pose);
+      if (!q || (!q.stage && q.since === null)) return usual("idle");
       this.tiring = true;
-      return poseAt(q.stage, this.ticks, hashOf(a.address), q.since);
+      return usual(poseAt(q.stage, this.ticks, hashOf(a.address), q.since));
     };
+    const looking = lookingAt();
     // Settled: what's there in the first seconds was there before; after that,
     // newcomers come in through the door and things fade in.
     const settled = this.started && Date.now() - this.bornAt > 4000;
@@ -1467,11 +1497,21 @@ export default class OfficeRooms extends View {
     // a second pile and paper balls on the floor; a higher pile, another mug and
     // more paper balls. On a laptop desk the mugs and phone go right of it; with
     // a monitor on the right, they go in the middle. Piles go in `behind`.
+    // When it's known how full the agent's context is, the books on the desk tell that, one
+    // for every 10%, on top of the papers. The piles are then on the floor's other side, so
+    // that nobody counts those too.
     const clutter = (a, cxU, screen, behind) => {
-      const level = this.clutterOf(a);
+      const level = this.clutterOf(a), known = Boolean(a.context), books = booksOf(a.context);
       const out = [];
       if (level >= 4) out.push(this.img("clutter-folder", cxU - 17, DESK_TOP - 3));
-      if (level >= 3) out.push(this.img("clutter-books", cxU - 16, DESK_TOP - (level >= 4 ? 7 : 5)));
+      if (known) {
+        if (level >= 1 && level < 4) out.push(this.img("clutter-papers", cxU - 17, DESK_TOP - 3));
+        if (books) {
+          const name = `context-${books}`, [w, h] = SIZE[name];
+          out.push(this.box(cxU - 17, DESK_TOP + (level ? 0 : 2) - h, w, h).id(`context-${a.address}`)
+            .tooltip(contextTip(a.context)).child(this.picture(name).size_full()));
+        }
+      } else if (level >= 3) out.push(this.img("clutter-books", cxU - 16, DESK_TOP - (level >= 4 ? 7 : 5)));
       else if (level >= 1) out.push(this.img("clutter-papers", cxU - 17, DESK_TOP - 3));
       const monitor = screen === "monitor";
       const [mugX, phoneX] = monitor ? [cxU - 6, cxU] : [cxU + 8, cxU + 9];
@@ -1482,8 +1522,11 @@ export default class OfficeRooms extends View {
       if (level >= 3) out.push(this.img("clutter-phone", phoneX, monitor ? DESK_TOP - 1 : DESK_TOP));
       // On the floor behind the desk, by the wall, they rise above it either side of the chair.
       const pile = (name, x) => behind.push(this.img(name, x, 37 - SIZE[name][1]));
-      if (level >= 4) pile(level >= 6 ? "book-pile-high" : "book-pile-low", cxU - 19);
-      if (level >= 5) pile("book-pile-low", cxU + 10);
+      if (known) { if (level >= 4) pile(level >= 5 ? "book-pile-high" : "book-pile-low", cxU + 10); }
+      else {
+        if (level >= 4) pile(level >= 6 ? "book-pile-high" : "book-pile-low", cxU - 19);
+        if (level >= 5) pile("book-pile-low", cxU + 10);
+      }
       // Paper balls that missed the bin, on the floor in front of the desk.
       const balls = level >= 6 ? 4 : level >= 5 ? 2 : 0;
       const h = hashOf(a.address);
@@ -1597,6 +1640,7 @@ export default class OfficeRooms extends View {
         const busy = t.task || (t.program && !t.program.shell);
         const x = x0 + k * RACK_W + 1;
         const what = t.program?.name ?? "shell";
+        if (t.address === looking) back.push(this.spotlight(x + rw / 2, 53));
         out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
           .tooltip(t.task ? `${r.space.name} · in the background: ${t.task}` : busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
           .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
@@ -1760,8 +1804,12 @@ export default class OfficeRooms extends View {
       desks.push(tiles("cable", from, y, to - from, SIZE.cable[1]));
       for (const x of plugs) desks.push(this.img("cable-up", x - 1, y + 2 - uh));
       for (const x of knots) desks.push(this.box(x - kw / 2, y + 1 - kh / 2, kw, kh).id(`knot-${i}-${x}`)
-        .tooltip(`${s.agents.length} agents work in the same folder, with ${s.changes} file${s.changes === 1 ? "" : "s"} changed there.\nThey may overwrite each other's work:\n${who}`)
+        .tooltip(`${s.agents.length} agents work in the same folder, with ${filesTag(s.changes)} changed there.\nThey may overwrite each other's work:\n${who}${filesTip(s)}`)
         .child(this.picture("cable-knot").size_full()));
+      // How many files, on a tag like a warning's, beside the middle knot.
+      desks.push(this.box(knots[knots.length >> 1] + kw / 2 - 1, y - 2, 30, 7).flex().items_center().child(
+        div().px(1.5 * S).h(6 * S).flex().items_center().bg("#ffd36a").border_1().border_color(OUTLINE).rounded(1.5 * S)
+          .text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap().child(filesTag(s.changes))));
     });
 
     // This office's hall, between its rooms and the waiting room: the free rooms'
@@ -2240,11 +2288,16 @@ export default class OfficeRooms extends View {
       // nobody glides between the two kinds of position.
       const el = div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
-        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${troubles.error(a) ? troubles.error(a).message : a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status === "blocked" ? `waiting for you for ${long(waits.waited(a, now))}` : a.status}`)
-        .on_click(() => openTab(a))
-        .child(this.figure(name));
-      if (rel) return el;
+        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${troubles.error(a) ? troubles.error(a).message : a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status === "blocked" ? `waiting for you for ${long(waits.waited(a, now))}` : a.doing ? doingText(a.doing) : a.status}${a.context ? `\n${contextTip(a.context)}` : ""}`)
+        .on_click(() => openTab(a));
       const trip = this.trip[a.address];
+      // The spotlight follows whoever walks; for the others it's behind the furniture.
+      if (trip && a.address === looking) {
+        const [lw, lh] = SIZE.spotlight;
+        el.child(this.picture("spotlight").absolute().left((w - lw) / 2 * S).top((h + 4 - lh) * S).w(lw * S).h(lh * S));
+      }
+      el.child(this.figure(name));
+      if (rel) return el;
       const away = trip ? trip.to === "couch" : this.spot[a.address] === "couch";
       if (away && troubles.error(a)) clouded(el);
       return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-nod") ? NOD[frameAt(animOf(name), this.ticks)]
@@ -2256,7 +2309,7 @@ export default class OfficeRooms extends View {
       const under = xu < boardEnd;
       return this.img("zzz", xu + (under ? 10 : 0), (under ? BOARD_Y + boardH : yu) + ZZZ_STEPS[this.beat % ZZZ_STEPS.length]);
     };
-    const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
+    const preload = new Set(["spotlight", "laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
       ...(Object.keys(this.stamps).length || this.parcels.length || this.courier ? ["courier-walk"] : []), // and all of its sheet
       ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : []),
@@ -2276,6 +2329,8 @@ export default class OfficeRooms extends View {
       for (const anim of next) preload.add(`${who}-${anim}`);
       const q = quota[a.address];
       if (q && this.spot[a.address] !== "couch") for (const anim of posesOf(q.stage, q.since)) preload.add(`${who}-${anim}`);
+      // Whose context is known tells what it does too, or soon will: all four are on one sheet.
+      if (a.status === "working" && (a.doing || a.context)) preload.add(`${who}-reading`);
       if (a.status === "blocked" || a.address in glares || a.address in this.stamps) preload.add(`${who}-watch`); // the others are on its sheet
       // Only OpenCode tells of errors (and the demo), and the others' quota may run out.
       const wet = Boolean(troubles.error(a));
@@ -2294,6 +2349,7 @@ export default class OfficeRooms extends View {
         const slot = slotOf(this.seat[a.address] ?? 0);
         const at = { x: slot.x, y: slot.y };
         const kind = slot.st.kind;
+        if (a.address === looking) back.push(this.spotlight(at.x + PERSON[0] / 2, 53));
         const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch" : kind === "games" ? "play"
           : kind === "sofa" && onSofa[slot.st.x] > 1 ? "chat" : "sleep";
         if (kind === "pod") {
@@ -2316,6 +2372,7 @@ export default class OfficeRooms extends View {
         const pose = poseOf(a);
         // The head on the desk is in front of it, everyone else behind.
         (pose === "slump" ? desks : seated).push(person(a, `${who}-${pose}`, deskAt(a.address), 1));
+        if (a.address === looking) back.push(this.spotlight(deskOf[a.address].cx, 56));
       }
     }
 

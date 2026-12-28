@@ -19,6 +19,7 @@ export default class UjellCore extends View {
     if (checking()) return;
     this.sessions = new Map(); // per machine: its sessions, kept between looks (see readJobs)
     this.turns = new Map(); // per machine: how its terminals' last turns ended (see readJobs)
+    this.filled = new Map(); // per machine: how full its terminals' contexts are (see readJobs)
     this.quotas = {}; // the last known (see lookAtQuotas)
     this.states = null; // at the last look
     this.written = {}; // shared key -> the text last written
@@ -62,10 +63,11 @@ export default class UjellCore extends View {
         const results = await Promise.all(asked.map(async (machine) => {
           if (!this.sessions.has(machine)) this.sessions.set(machine, new Map());
           if (!this.turns.has(machine)) this.turns.set(machine, new Map());
+          if (!this.filled.has(machine)) this.filled.set(machine, new Map());
           try {
             const data = await readJobs((command, args, options) => (command === "hc" ? hc(args) : exec(command, args, { ...options, on: machine })),
               addresses, machine ? "" : home(), { machine, binary: opencode.binaries.get(machine), cache: this.sessions.get(machine),
-                since, looks: this.turns.get(machine) });
+                since, looks: this.turns.get(machine), filled: this.filled.get(machine) });
             if (data.binary) opencode.binaries.set(machine, data.binary);
             return { machine, data };
           } catch { return { machine, data: null }; }

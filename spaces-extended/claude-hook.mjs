@@ -2,6 +2,9 @@
 // running besides its own turn, so the panel can list it (ujell-core's claude.js reads it).
 // One label per task, so subagents starting together don't overwrite each other:
 //   claude.task.<session>.<task id> = {"kind":"subagent","title":"Find the tests"}
+// Started with "doing" after it, for every tool call, it labels it with what Claude does instead,
+// only the kind of thing:
+//   claude.doing = read | edit | run | web
 // Claude runs this with the event as JSON on stdin; see the README for the setup.
 
 import { execFileSync } from "node:child_process";
@@ -17,6 +20,18 @@ const safe = (id) => String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "");
 // at work, though Claude only knows it as a shell command.
 const RUN = /(?:^|[;&|(`\n])\s*(?:\w+=\S*\s+)*["']?(?:[^\s;&|()`"']*[/\\])?opencode(?:\.exe|\.cmd)?["']?\s+run(?=\s|$)/;
 const isRun = (command) => typeof command === "string" && RUN.test(command);
+
+const DOING = "claude.doing";
+const DOES = { Read: "read", Grep: "read", Glob: "read", LS: "read", LSP: "read", NotebookRead: "read",
+  Edit: "edit", MultiEdit: "edit", Write: "edit", NotebookEdit: "edit",
+  Bash: "run", PowerShell: "run", BashOutput: "run", Monitor: "run", WebFetch: "web", WebSearch: "web" };
+
+// The changes a tool call makes to it. A subagent's calls aren't Claude's own.
+export function doing(event, labels) {
+  if (event.hook_event_name !== "PreToolUse" || event.agent_id) return [];
+  const kind = DOES[event.tool_name] ?? "";
+  return (labels[DOING] ?? "") === kind ? [] : [`${DOING}=${kind}`];
+}
 
 // The changes ("key=value", "key=" removes) an event makes to a terminal's labels.
 export function changes(event, labels) {
@@ -63,6 +78,8 @@ export function changes(event, labels) {
     case "SessionStart": if (event.source !== "compact") gone = all; break;
     case "SessionEnd": gone = mine; break;
   }
+  // The turn is over, or there is none yet: Claude does nothing.
+  if (["Stop", "SessionStart", "SessionEnd"].includes(event.hook_event_name) && event.source !== "compact") gone = [...gone, DOING];
   const wanted = new Map(next);
   return [
     ...gone.filter((k) => k in labels && !wanted.has(k)).map((k) => `${k}=`),
@@ -76,7 +93,7 @@ function main() {
   const hc = (...args) => execFileSync("hc", args, { encoding: "utf8", timeout: 4000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
   const event = JSON.parse(readFileSync(0, "utf8"));
   const labels = JSON.parse(hc("get", terminal, "--json")).labels ?? {};
-  const todo = changes(event, labels);
+  const todo = (process.argv[2] === "doing" ? doing : changes)(event, labels);
   if (todo.length) hc("label", terminal, ...todo);
 }
 

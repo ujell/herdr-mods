@@ -10,16 +10,17 @@ export function pushed(before, now) {
 }
 
 // Groups of agents that work in one checkout while it has changes not committed, so that they
-// may overwrite each other's: [{ key, agents, changes }]. `checkoutOf(a)`: { key, changes } or null.
+// may overwrite each other's: [{ key, agents, changes, files }]. `checkoutOf(a)`: { key, changes,
+// files } or null; `files`: the names of the first few.
 export function sharing(list, checkoutOf) {
   const groups = new Map();
   for (const a of list) {
     if (a.status !== "working" && a.status !== "blocked") continue;
     const c = checkoutOf(a);
     if (!c) continue;
-    const g = groups.get(c.key) ?? { key: c.key, agents: [], changes: 0 };
+    const g = groups.get(c.key) ?? { key: c.key, agents: [], changes: 0, files: [] };
     g.agents.push(a);
-    g.changes = Math.max(g.changes, c.changes);
+    if (c.changes > g.changes) { g.changes = c.changes; g.files = c.files ?? []; }
     groups.set(c.key, g);
   }
   return [...groups.values()].filter((g) => g.agents.length > 1 && g.changes > 0);
@@ -30,6 +31,13 @@ export function sharing(list, checkoutOf) {
 export function cable(xs) {
   const at = [...xs].sort((a, b) => a - b);
   return { from: at[0], to: at.at(-1), plugs: at, knots: at.slice(1).map((x, i) => (x + at[i]) / 2) };
+}
+
+// The changed files on the cable's tag and, by name, in its tooltip.
+export const filesTag = (n) => `${n} file${n === 1 ? "" : "s"}`;
+export function filesTip({ changes, files }) {
+  const more = changes - files.length;
+  return files.length ? `\nChanged there:\n${files.join("\n")}${more > 0 ? `\nand ${more} more` : ""}` : "";
 }
 
 // Which side the nearest other desk is on: "l" or "r".

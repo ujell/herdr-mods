@@ -155,6 +155,9 @@ find the file (or `node`), though it keeps working. Limits:
 
 The settings panel doesn't set this up: it would have to edit Claude's settings.
 
+The same file, with `doing` after it, tells Office hours whether Claude reads, edits or
+runs something: see [ujell core](../ujell-core/README.md#claudes-context-and-what-it-does).
+
 ### OpenCode runs that Claude starts
 
 When Claude hands work to OpenCode with `opencode run`, OpenCode has no terminal of

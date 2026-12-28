@@ -4,7 +4,7 @@
 //
 // A mod looks it up each time it needs it, as the core may start after it, or be turned off:
 //   const core = () => { const c = globalThis.ujellCore; return c?.api === 1 && Date.now() - c.beat < 60000 ? c : null; };
-import { claudeTasks, tasksByTerminal } from "./claude.js";
+import { claudeContext, claudeDoing, claudeTasks, tasksByTerminal } from "./claude.js";
 import { readCommits, readGit, readRoot } from "./git.js";
 import { openTerminal, readClaude, readHistory, readOpencode } from "./history.js";
 import { childViewers, machineOf, matchJobs, modelLabel, terminalModel, terminalSession } from "./opencode.js";
@@ -43,7 +43,7 @@ export function createCore() {
     api: API,
     beat: 0, // when the core was last seen running
     opencode,
-    claude: { tasks: claudeTasks, byTerminal: tasksByTerminal },
+    claude: { tasks: claudeTasks, byTerminal: tasksByTerminal, context: claudeContext, doing: claudeDoing },
     history: { inFolders: readHistory, claude: readClaude, opencode: readOpencode, openTerminal },
     git: readGit,
     commits: readCommits,
@@ -61,9 +61,11 @@ export function createCore() {
 //   opencode.shells     true while it runs a shell command, so it waits rather than thinks
 //   opencode.errors     { since, error }: how its last turn ended, error null or
 //                       { kind: "limit" | "error", message, at }; since: the agent state it is about
+//   opencode.context    { used, size }: how full its context is in percent, and its size in tokens
+//   opencode.doing      "read", "edit", "run" or "web": what it does, or did last in this turn
 export function published(core, agents) {
   const { opencode } = core;
-  const subagents = {}, models = {}, started = {}, tokens = {}, shells = {}, errors = {};
+  const subagents = {}, models = {}, started = {}, tokens = {}, shells = {}, errors = {}, context = {}, doing = {};
   for (const [address, jobs] of opencode.jobs(agents)) {
     subagents[address] = jobs.map((j) => ({ id: j.id, title: j.title, agent: j.agent ?? null, status: j.status, viewer: j.viewer ?? null }));
   }
@@ -78,7 +80,10 @@ export function published(core, agents) {
   for (const d of opencode.looks.values()) {
     Object.assign(shells, d.shells ?? {});
     Object.assign(errors, d.errors ?? {});
+    Object.assign(context, d.contexts ?? {});
+    Object.assign(doing, d.doing ?? {});
   }
   return { "opencode.subagents": subagents, "opencode.models": models, "opencode.started": started,
-    "opencode.tokens": tokens, "opencode.shells": shells, "opencode.errors": errors };
+    "opencode.tokens": tokens, "opencode.shells": shells, "opencode.errors": errors,
+    "opencode.context": context, "opencode.doing": doing };
 }

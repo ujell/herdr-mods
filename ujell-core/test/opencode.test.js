@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { childViewers, matchJobs, modelLabel, readJobs, runningShell, terminalModel, turnError } from "../opencode.js";
+import { childViewers, contextUsed, doingNow, matchJobs, modelLabel, readJobs, runningShell, terminalModel, turnError } from "../opencode.js";
 
 const root = { id: "root", location: { directory: "/project" } };
 const child = { id: "child", parentID: "root", location: root.location };
@@ -253,6 +253,62 @@ test("finds the error of a turn that failed between two looks, and asks once a t
   assert.ok(!paths.some((p) => p.startsWith("/api/session/root")));
   active = { root: { type: "running" } };
   assert.deepEqual(await look(3), {});
+});
+
+const model = { providerID: "p", id: "m" };
+const answer = (tokens, ...tools) => ({ type: "assistant", model, tokens, content: tools.map((name) => ({ type: "tool", name, state: { status: "completed" } })) });
+
+test("a context is as full as the last answer says, and empty after a compaction", () => {
+  const full = answer({ input: 1000, output: 200, reasoning: 100, cache: { read: 40000, write: 700 } });
+  assert.deepEqual(contextUsed([answer(undefined), full, answer({ input: 1 })]), { tokens: 42000, model }); // the newest is still being written
+  assert.deepEqual(contextUsed([{ type: "user" }, { type: "compaction", status: "completed" }, full]), { tokens: 0, model: null });
+  assert.deepEqual(contextUsed([{ type: "compaction", status: "running" }, full]).tokens, 42000);
+  assert.equal(contextUsed([{ type: "user" }]), null);
+  assert.equal(contextUsed(null), null);
+});
+
+test("what it does is its last tool since you wrote", () => {
+  assert.equal(doingNow([answer(), answer({}, "grep", "edit"), { type: "user" }]), "edit");
+  assert.equal(doingNow([answer({}, "subagent"), answer({}, "read")]), null);
+  assert.equal(doingNow([answer(), { type: "user" }, answer({}, "edit")]), null);
+  assert.equal(doingNow(null), null);
+});
+
+test("tells how full a context is, also of an idle session, and asks for it once a turn", async () => {
+  const paths = [], filled = new Map(), cache = new Map();
+  let active = {}, models = [], input = 100;
+  const exec = async (cmd, args) => {
+    if (cmd === "hc") return { code: 0, stdout: JSON.stringify({ records: { root: {} } }) };
+    paths.push(args[2]);
+    const out = args[2] === "/api/experimental/job" ? { data: [] } : args[2] === "/api/session/active" ? { data: active }
+      : args[2] === "/api/model" ? { data: models } : args[2].includes("/message") ? { data: [answer({ input }, "read")] } : { data: root };
+    return { code: 0, stdout: JSON.stringify(out) };
+  };
+  // A machine of its own, as the models' sizes are remembered by machine.
+  const look = async (since, now) => {
+    paths.length = 0;
+    const real = Date.now;
+    Date.now = () => now;
+    try { return await readJobs(exec, ["ctx/t1"], "", { machine: "ctx", filled, cache, since: { "ctx/t1": since } }); } finally { Date.now = real; }
+  };
+  const asked = (part) => paths.filter((p) => p.includes(part)).length;
+  // OpenCode still loads its models: not known, and not asked for on every look.
+  assert.deepEqual((await look(1, 0)).contexts, {});
+  models = [{ ...model, limit: { context: 1000, output: 10 } }];
+  assert.deepEqual((await look(1, 5000)).contexts, {});
+  assert.deepEqual([asked("/message"), asked("/api/model")], [0, 0]);
+  assert.deepEqual((await look(1, 40000)).contexts, { "ctx/t1": { used: 10, size: 1000 } });
+  // At work it's asked for at every look, and once more when the turn is over.
+  active = { root: { type: "running" } };
+  input = 250;
+  const busy = await look(2, 43000);
+  assert.deepEqual([busy.contexts["ctx/t1"].used, busy.doing], [25, { "ctx/t1": "read" }]);
+  active = {};
+  input = 500;
+  const over = await look(3, 46000);
+  assert.deepEqual([over.contexts["ctx/t1"].used, over.doing], [50, {}]);
+  await look(3, 49000);
+  assert.deepEqual([asked("/message"), asked("/api/model")], [0, 0]);
 });
 
 test("asks for the newest messages only of running sessions", async () => {

@@ -338,6 +338,17 @@ SCENES["office-events"] = async () => {
   v.ticks = 5; // The stamp is down, and those two glare at each other.
   return page(frame(v.render(cx).html(), 860, 160, "border:0;border-radius:9px"), 860, 160);
 };
+// What each does right now, the spotlight on the one you're looking at, and books for how full its
+// context is; the longer the session, the more mess.
+SCENES["office-work"] = async () => {
+  const who = [["claude", "read", 12, 12], ["openai/gpt-6.1-sol", "edit", 38, 45], ["claude", "run", 64, 130], ["google/gemma", "web", 81, 200], ["claude", "edit", 100, 320]];
+  H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+  const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee"], today: { done: 7, commits: 3, waited: 20 }, spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
+    agents: who.map(([model, doing, context, age], i) => ({ space: i < 3 ? "d1" : "d2", status: "working", model, doing, context, age, looking: i === 1, app: model === "claude" ? "claude-code" : "opencode" })) } });
+  v.size = { width: 760, height: 160 };
+  v.ticks = 12; // The page goes over.
+  return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
+};
 for (const [name, w, props, demo = {}] of [
   ["office-hours", 1500, { sky: "day" }],
   ["office-hours-night", 1500, { sky: "night", decorationsShow: "summer" }],

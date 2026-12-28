@@ -4,10 +4,16 @@ import { parseCommits, parseGit, readCommits, readGit, readRoot } from "../git.j
 
 test("reads a folder's branch, changes and commits to push or pull", () => {
   const text = ["# branch.oid 1", "# branch.head main", "# branch.upstream origin/main", "# branch.ab +1 -12",
-    "1 .M N... 1 1 1 1 1 a.js", "2 R. N... 1 1 1 1 1 R100 b.js\tc.js", "? d.js", "u UU N... 1 1 1 1 1 1 1 e.js", ""].join("\r\n");
-  assert.deepEqual(parseGit(text), { commit: "1", branch: "main", upstream: true, ahead: 1, behind: 12, changes: 3, conflicts: 1 });
+    "1 .M N... 1 1 1 1 1 src/a b.js", "2 R. N... 1 1 1 1 1 R100 b.js\tc.js", "? d.js", "u UU N... 1 1 1 1 1 1 1 e.js", ""].join("\r\n");
+  assert.deepEqual(parseGit(text), { commit: "1", branch: "main", upstream: true, ahead: 1, behind: 12, changes: 3, conflicts: 1, files: ["src/a b.js", "b.js", "d.js", "e.js"] });
   assert.deepEqual(parseGit("# branch.oid (initial)\n# branch.head (detached)\n"),
-    { commit: null, branch: "(detached)", upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0 });
+    { commit: null, branch: "(detached)", upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0, files: [] });
+});
+
+test("counts all changed files but names only the first few", () => {
+  const g = parseGit(Array.from({ length: 50 }, (_, i) => `? ${i}.js`).join("\n"));
+  assert.equal(g.changes, 50);
+  assert.deepEqual(g.files, ["0.js", "1.js", "2.js", "3.js", "4.js", "5.js"]);
 });
 
 test("counts the commits made there since then, not what was pulled, amended or older", () => {

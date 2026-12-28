@@ -29,7 +29,7 @@ PEOPLE_PER_OUTFIT = 6
 # Animations the mod uses, with their frame time in ms (from characters.ANIMATIONS).
 PEOPLE_ANIMS = ("idle", "wave", "cheer", "walk", "run", "sleep", "chat", "sip", "munch", "play", "wait",
                 "slump", "shock", "scratch", "trudge", "tired", "stretch", "yawn", "rub", "nod",
-                "watch", "bored", "glarel", "glarer", "stamp")
+                "watch", "bored", "glarel", "glarer", "stamp", "reading", "writing", "typing", "looking")
 # A new one goes on a sheet too (PEOPLE_SHEETS).
 # Of these, the ones that go on while the window isn't focused (see save_strip):
 # who crosses the floor, and who waves for you, next to a "!" that moves anyway.
@@ -111,8 +111,21 @@ def book_pile(rows):
         row = "." * off + c * width
         g.append(row.ljust(8, "."))
         g.append(row.replace(c, c.upper()).ljust(8, "."))
-    return sprite(g, {"r": "#e0504a", "R": "#b83a36", "b": "#4a6cc0", "B": "#36529a", "y": "#f2c84b", "Y": "#c9a032",
-                      "g": "#5fb86a", "G": "#3f8a4a", "p": "#a070d0", "P": "#7a50a8", "o": "#f08a4a", "O": "#c46a32"})
+    return sprite(g, BOOK_COLORS)
+
+
+BOOK_COLORS = {"r": "#e0504a", "R": "#b83a36", "b": "#4a6cc0", "B": "#36529a", "y": "#f2c84b", "Y": "#c9a032",
+               "g": "#5fb86a", "G": "#3f8a4a", "p": "#a070d0", "P": "#7a50a8", "o": "#f08a4a", "O": "#c46a32", "w": "#fbfaf6"}
+
+
+def context_books(n):
+    """The books on a desk, one for every 10% of the agent's context that is full: each two
+    rows, its pages showing at one end, so they can be counted. The lowest stay the same."""
+    g = []
+    for i in range(n):
+        c, off = "rybgpo"[i % 6], "." * (0, 1, 0, 1, 1)[i % 5]
+        g = [(off + c * 8).ljust(9, "."), (off + c.upper() * 7 + "w").ljust(9, ".")] + g
+    return sprite(g, BOOK_COLORS)
 
 
 SIGN_COLORS = {"k": "#3b2a2a", "f": "#6e4a30", "w": "#b8834a", "W": "#a57440", "n": "#e8d8a8", "c": "#8a8f98", "C": "#5a5f68"}
@@ -416,6 +429,26 @@ def bubble(kind):
         for x, y in ((6, 1), (5, 2), (6, 2), (4, 3), (5, 3), (2, 3), (3, 4), (4, 4), (2, 2)):
             g[y][x] = "x"
     return sprite(["".join(r) for r in g], {"w": "#ffffff", "x": "#e0504a" if kind == "alert" else "#3aa05a"})
+
+
+def spotlight():
+    """The light on whoever's terminal you're looking at: a beam from the ceiling, a paler
+    edge at either side, and its pool on the floor. It goes behind them."""
+    w, h, floor = 46, 68, 62
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    mid = (w - 1) / 2
+    for y in range(h):
+        for x in range(w):
+            d = abs(x - mid)
+            half = 5 + 15 * y / floor
+            pool = ((x - mid) / (w / 2)) ** 2 + ((y - floor) / 6) ** 2
+            if pool <= 1:
+                im.putpixel((x, y), rgba("#ffe27a")[:3] + (235 if pool <= 0.7 else 150,))
+            elif y < floor and d <= half:
+                # Hardly there at the ceiling, and stronger in steps on the way down.
+                near = (y // 6 + 1) / (floor // 6 + 1)
+                im.putpixel((x, y), rgba("#fff0a0")[:3] + (round((125 if d <= half - 3 else 65) * near ** 1.5),))
+    return im
 
 
 def old_alert():
@@ -1274,12 +1307,14 @@ PEOPLE_SHEETS = {
     "break": ("sleep", "chat", "sip", "munch", "play"),
     "trouble": ("slump", "shock", "scratch", "trudge"),
     "events": ("watch", "bored", "glarel", "glarer", "stamp"),
+    "doing": ("reading", "writing", "typing", "looking"),
 }
 THING_SHEETS = {
     # What the office always has ready.
     "s-office": ("laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "rack", "rack-busy",
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
-                 "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN),
+                 "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN,
+                 *(f"context-{n}" for n in range(1, 11))),
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
@@ -1443,6 +1478,9 @@ def main():
     save_still("desk", desk(), sizes)
     for kind in ("papers", "mug", "books", "phone", "folder", "stack", "ball", "mug2"):
         save_still(f"clutter-{kind}", clutter(kind), sizes)
+    for n in range(1, 11):
+        save_still(f"context-{n}", context_books(n), sizes)
+    save_still("spotlight", spotlight(), sizes)
     save_still("book-pile-low", book_pile(6), sizes)
     for part in "lmr":
         save_still(f"sign-{part}", sign_piece(part), sizes)

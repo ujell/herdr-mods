@@ -32,6 +32,8 @@ BASE_COLORS = {
     "x": "#5e5650",
     # A wristwatch and its face; a rubber stamp's handle and its ink.
     "1": "#2e3440", "2": "#fff3b0", "3": "#a8744a", "4": "#d8403a",
+    # A book's cover and its spine (also what is written), paper; a pencil and its eraser; a lens.
+    "5": "#4a7ad8", "6": "#2f4f96", "7": "#fffdf5", "8": "#f2b83a", "9": "#f08aa0", "0": "#7fe0ff",
 }
 
 # ---------------------------------------------------------------- body parts
@@ -75,6 +77,10 @@ FACES = {
     # Out of patience: frowning, the mouth a line; the same, looking down at the watch.
     "cross": {8: "......e........e......", 9: "........s....s........", 11: ".........ssss.........", 12: ".........mmmm........."},
     "down": {9: "......ess....sse......", 11: ".......eessssee.......", 12: ".........mmmm........."},
+    # Looking down at the start and the end of a line; busy, the brows down.
+    "line_l": {9: ".......SS....SS.......", 10: "......ees...ees......."},
+    "line_r": {9: ".......SS....SS.......", 10: ".......see...see......"},
+    "busy": {8: "......ee......ee......", 9: ".......SS....SS......."},
     # Wide awake again.
     "startled": {8: ".......ee....ee.......", 11: "..........mm..........", 12: "..........mm.........."},
     # The laptop blew up: eyes wide, then only puzzled, with soot on the face.
@@ -332,6 +338,122 @@ ARMS = {
         ".33..",
         "44444",
     ], -4, -2),
+    # Holding one half of an open book below the eyes, its cover toward the viewer; a page going over.
+    "book": ([
+        "..eeeeee",
+        ".e777777",
+        ".e555556",
+        ".e555556",
+        "sse55556",
+        "sse55556",
+        "cCe55556",
+        "cCeeeeee",
+    ], 0, -6),
+    "book_page": ([
+        "....ee..",
+        "...e77e.",
+        "..ee777e",
+        ".e777777",
+        ".e555556",
+        ".e555556",
+        "sse55556",
+        "sse55556",
+        "cCe55556",
+        "cCeeeeee",
+    ], 0, -8),
+    # A notepad in one hand, what is on it growing; a big pencil in the other.
+    "note": ([
+        "..eeeeeeee",
+        "..e444444e",
+        "..e777777e",
+        "sse766777e",
+        "sse777777e",
+        "cCe777777e",
+        "cCeeeeeeee",
+    ], 0, -5),
+    "note2": ([
+        "..eeeeeeee",
+        "..e444444e",
+        "..e777777e",
+        "sse766667e",
+        "sse777777e",
+        "cCe766777e",
+        "cCeeeeeeee",
+    ], 0, -5),
+    "pencil": ([
+        "99.......",
+        "9988.....",
+        ".8888....",
+        "..8ssss..",
+        "...ssss..",
+        "..cC.888.",
+        ".cC...88e",
+        "cC.......",
+    ], 0, -7),
+    "pencil2": ([
+        ".99.......",
+        ".9988.....",
+        "..8888....",
+        "...8ssss..",
+        "....ssss..",
+        "..cCC.888.",
+        ".cC....88e",
+        "cC........",
+    ], 0, -6),
+    # A hand over the keyboard, behind the laptop's lid: up, higher for Enter (never beside the
+    # head: that's a wave), and down on the keys.
+    "key_up": ([
+        "..eee.",
+        ".essse",
+        ".essse",
+        "cCsse.",
+        "cC....",
+    ], 0, -3),
+    "key_high": ([
+        "..eee.",
+        ".essse",
+        ".essse",
+        "cCsse.",
+        "cCe...",
+        "cC....",
+        "cC....",
+        "cC....",
+    ], 0, -7),
+    "key_down": ([
+        ".c....",
+        "cCc...",
+        ".cCsss",
+        "...sss",
+    ], 0, 0),
+    # Binoculars at the eyes, one half in each hand; the light on the lens moves.
+    "spy": ([
+        "...11111.",
+        "..1177011",
+        "ss1700011",
+        "ss1000011",
+        "ss1100011",
+        "cCe11111.",
+        "cCe......",
+        "cCe......",
+        "cCe......",
+        ".cC......",
+        ".cC......",
+        "..cC.....",
+    ], -1, -11),
+    "spy2": ([
+        "...11111.",
+        "..1100011",
+        "ss1000011",
+        "ss1000711",
+        "ss1107711",
+        "cCe11111.",
+        "cCe......",
+        "cCe......",
+        "cCe......",
+        ".cC......",
+        ".cC......",
+        "..cC.....",
+    ], -1, -11),
     # The forearm flat on the desk, beside a head that lies on it.
     "flat": ([
         ".cc",
@@ -399,8 +521,9 @@ LEGS = {
 # ---------------------------------------------------------------- animations
 
 # A frame: bob (body down 1px), head (dx, dy on top of the bob), face, the two
-# arms (viewer's left, viewer's right) and legs. Missing keys take the defaults.
-POSE = {"bob": 0, "head": (0, 0), "face": "open", "arm_l": "down", "arm_r": "down", "legs": "stand"}
+# arms (viewer's left, viewer's right) and legs. "reach" moves both arms sideways, for
+# hands at a head that turns. Missing keys take the defaults.
+POSE = {"reach": 0, "bob": 0, "head": (0, 0), "face": "open", "arm_l": "down", "arm_r": "down", "legs": "stand"}
 
 ANIMATIONS = {
     # Breathing and a blink: up, up, down, down, up, blink, down, down.
@@ -501,6 +624,23 @@ ANIMATIONS = {
         {}, {"arm_r": "stamp_up"}, {"arm_r": "stamp_up"}, {"arm_r": "stamp_up"}, {"arm_r": "stamp_down", "bob": 1}, {"arm_r": "stamp_down", "bob": 1},
         {"arm_r": "stamp_down", "bob": 1}, {"arm_r": "stamp_up", "face": "talk"}, {"face": "talk"}, {"face": "talk"}, {"face": "blink"}, {},
     ]),
+    # What an agent does right now (work.js). Reading: line by line, and a page goes over.
+    "reading": (500, [{"arm_l": "book", "arm_r": r, "face": f, "bob": b} for f, r, b in (
+        ("line_l", "book", 0), ("line_r", "book", 0), ("line_l", "book", 1), ("line_r", "book", 1), ("line_l", "book", 0),
+        ("line_r", "book", 0), ("blink", "book_page", 0), ("line_l", "book", 1))]),
+    # Editing: writing on a notepad.
+    "writing": (250, [{"arm_l": l, "arm_r": r, "face": f} for l, r, f in (
+        ("note", "pencil", "line_l"), ("note", "pencil2", "line_l"), ("note", "pencil", "line_l"), ("note", "pencil2", "line_l"),
+        ("note2", "pencil", "line_l"), ("note2", "pencil2", "line_l"), ("note2", "pencil", "line_l"), ("note2", "pencil2", "blink"))]),
+    # Running a command: hammering the keys, then a hand goes up, and down on Enter.
+    "typing": (250, [
+        *({"arm_l": l, "arm_r": r, "face": "busy", "bob": b} for l, r, b in (("key_up", "key_down", 0), ("key_down", "key_up", 1)) * 4),
+        {"arm_l": "key_down", "arm_r": "key_high", "face": "busy"}, {"arm_l": "key_down", "arm_r": "key_high", "face": "busy"},
+        {"arm_l": "key_down", "arm_r": "key_down", "face": "blink", "bob": 1}, {"arm_l": "key_down", "arm_r": "key_down", "bob": 1},
+    ]),
+    # On the web: looking around through binoculars.
+    "looking": (500, [{"arm_l": g, "arm_r": g, "head": (x, 0), "reach": x} for x, g in (
+        (0, "spy"), (-1, "spy"), (-2, "spy2"), (-2, "spy2"), (0, "spy"), (1, "spy"), (2, "spy2"), (2, "spy2"))]),
     # Walking off with the head down.
     "trudge": (190, [
         {"legs": "walk1", "bob": 1, "head": (0, 1), "face": "sad"}, {"head": (0, 1), "face": "sad"},
@@ -977,6 +1117,7 @@ def compose(identity, outfit, pose):
     def arms():
         for side, (sx, sy) in (("arm_l", SHOULDER_L), ("arm_r", SHOULDER_R)):
             grid, dx, dy = ARMS[p[side]]
+            sx += p["reach"]
             if side == "arm_l":
                 stamp(canvas, grid, sx + dx, sy + dy + bob)
             else:  # mirrored around the shoulder

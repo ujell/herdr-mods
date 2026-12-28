@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { claudeTasks } from "../../ujell-core/claude.js";
-import { changes } from "../claude-hook.mjs";
+import { changes, doing } from "../claude-hook.mjs";
 
 const session_id = "11112222-3333-4444-5555-666677778888";
 const key = (id) => `claude.task.11112222.${id}`;
@@ -75,6 +75,24 @@ test("a new session clears leftovers; an ending one only its own", () => {
   const labels = { where: "x", [key("a1")]: "{}", "claude.task.99999999.z": "{}" };
   assert.deepEqual(changes(event("SessionStart"), labels), [`${key("a1")}=`, "claude.task.99999999.z="]);
   assert.deepEqual(changes(event("SessionEnd"), labels), [`${key("a1")}=`]);
+});
+
+test("a tool call tells only what kind of thing Claude does, and only when that changes", () => {
+  const use = (tool_name, more = {}) => event("PreToolUse", { tool_name, tool_input: { command: "secret", file_path: "/secret" }, ...more });
+  for (const [tool, kind] of [["Read", "read"], ["Grep", "read"], ["Edit", "edit"], ["Bash", "run"], ["WebFetch", "web"]]) assert.deepEqual(doing(use(tool), {}), [`claude.doing=${kind}`]);
+  assert.deepEqual(doing(use("Write"), { "claude.doing": "edit" }), []);
+  // Another tool, such as a subagent it waits for: nothing to show.
+  assert.deepEqual(doing(use("Agent"), { "claude.doing": "edit" }), ["claude.doing="]);
+  assert.deepEqual(doing(use("Agent"), {}), []);
+  // A subagent's own call.
+  assert.deepEqual(doing(use("Read", { agent_id: "a1" }), {}), []);
+});
+
+test("when the turn or the session is over, Claude does nothing", () => {
+  const labels = { "claude.doing": "run" };
+  for (const e of [event("Stop"), event("SessionEnd"), event("SessionStart", { source: "startup" })]) assert.deepEqual(changes(e, labels), ["claude.doing="]);
+  assert.deepEqual(changes(event("SessionStart", { source: "compact" }), labels), []); // it goes on
+  assert.deepEqual(changes(event("SubagentStart", { agent_id: "a1", agent_type: "Explore" }), labels).length, 1);
 });
 
 test("titles are cut without splitting a character", () => {

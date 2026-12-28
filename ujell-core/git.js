@@ -1,9 +1,17 @@
 // A folder's git state in short. No imports from "herdr" here: test/ runs this file with node.
 
-// `git status --porcelain=v2 --branch` -> { commit, branch, upstream, ahead, behind, changes, conflicts }.
+// The path in a line of a changed file: after so many fields, by the line's kind. A renamed
+// file's old path follows a tab.
+const FIELDS = { 1: 8, 2: 9, u: 10, "?": 1 };
+const pathOf = (line) => line.split(" ").slice(FIELDS[line[0]]).join(" ").split("\t")[0];
+const FILES_MAX = 6; // of the changed files, how many are named
+
+// `git status --porcelain=v2 --branch` -> { commit, branch, upstream, ahead, behind, changes,
+// conflicts, files }; `files`: the first few that changed, from the checkout's top folder.
 export function parseGit(text) {
-  const g = { commit: null, branch: null, upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0 };
+  const g = { commit: null, branch: null, upstream: false, ahead: 0, behind: 0, changes: 0, conflicts: 0, files: [] };
   for (const line of String(text).split(/\r?\n/)) {
+    if (/^[12u?] /.test(line) && g.files.length < FILES_MAX) g.files.push(pathOf(line));
     if (line.startsWith("# branch.oid ")) g.commit = line.slice(13) === "(initial)" ? null : line.slice(13);
     else if (line.startsWith("# branch.head ")) g.branch = line.slice(14);
     else if (line.startsWith("# branch.upstream ")) g.upstream = true;

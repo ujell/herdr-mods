@@ -145,9 +145,30 @@ export function opencodeCandidates(machine, home, known = null) {
   return known ? [known, ...candidates.filter(c => c !== known)] : candidates;
 }
 
+// How many tokens each model's context holds, asked for again only for a model that isn't there:
+// OpenCode answers with an empty list while it still loads its providers.
+const LIMITS = new Map(); // machine ("" here) -> { at, sizes: "provider/model" -> tokens }
+const LIMITS_EVERY = 30000;
+async function contextSize(get, machine, model) {
+  const key = machine ?? "", id = `${model.providerID}/${model.id}`;
+  const known = LIMITS.get(key);
+  if (known && (known.sizes.has(id) || Date.now() - known.at < LIMITS_EVERY)) return known.sizes.get(id) ?? null;
+  const next = { at: Date.now(), sizes: known?.sizes ?? new Map() };
+  LIMITS.set(key, next);
+  try {
+    const r = await get("/api/model");
+    for (const m of r?.data ?? []) {
+      const size = m.limit?.input || m.limit?.context;
+      if (size > 0) next.sizes.set(`${m.providerID}/${m.id}`, size);
+    }
+  } catch { /* Not known, then. */ }
+  return next.sizes.get(id) ?? null;
+}
+
 // `since`: terminal address -> when its state last changed; `looks`: a Map kept between calls for
 // one machine, with what was found at the end of each terminal's last turn (without it, `errors` stays empty).
-export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null, since = {}, looks = null } = {}) {
+// `filled`: another such Map, with how full each terminal's context is (without it, `contexts` stays empty).
+export async function readJobs(exec, addresses = [], home = "", { machine = null, binary: known = null, cache = null, since = {}, looks = null, filled = null } = {}) {
   const candidates = opencodeCandidates(machine, home, known);
   let binary;
   const request = (command, path) => exec(command, ["api", "get", path], { timeout: 5000 });
@@ -229,17 +250,34 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
   }
   // Terminals whose session is running a shell command right now (not thinking):
   // the newest assistant message has a running "shell" tool. Asked only of
-  // sessions OpenCode says are running, newest messages first.
-  const shells = {};
+  // sessions OpenCode says are running, newest messages first. The same messages tell what
+  // it does, and how full its context is; of an idle session, that is asked once a turn.
+  const shells = {}, doing = {}, contexts = {};
   if (active) {
     await Promise.all(Object.keys(records).map(async address => {
       const id = terminalSession(address, records, [...sessions.values()])?.id;
-      if (!id || !active[id]) return;
-      try {
-        const r = await get(`/api/session/${encodeURIComponent(id)}/message?limit=3`);
-        if (runningShell(r?.data ?? r)) shells[address] = true;
-      } catch { /* Without it, the terminal just counts as working. */ }
+      if (!id) { filled?.delete(address); return; }
+      const running = Boolean(active[id]), at = since[address] ?? null;
+      let last = filled?.get(address);
+      if (last?.id !== id) last = null;
+      if (running || (filled && !(last && !last.running && last.since === at))) {
+        try {
+          const r = await get(`/api/session/${encodeURIComponent(id)}/message?limit=3`);
+          const messages = r?.data ?? r;
+          if (running && runningShell(messages)) shells[address] = true;
+          const kind = running ? doingNow(messages) : null;
+          if (kind) doing[address] = kind;
+          // Nothing said about it in these few: as it was.
+          last = { id, since: at, running, context: contextUsed(messages) ?? last?.context ?? null };
+          filled?.set(address, last);
+        } catch { /* Without it, the terminal just counts as working. */ }
+      }
+      if (!filled || !last?.context) return;
+      const { tokens, model } = last.context;
+      const size = tokens && model ? await contextSize(get, machine, model) : null;
+      if (size) contexts[address] = { used: Math.min(100, Math.round((tokens / size) * 100)), size };
     }));
+    for (const address of filled?.keys() ?? []) if (!records[address]) filled.delete(address);
   }
   // Whether each terminal's last turn ended because the model gave an error. Looked at once
   // after a turn: when its state changed, as a turn that fails at once is over between two looks.
@@ -271,7 +309,33 @@ export async function readJobs(exec, addresses = [], home = "", { machine = null
     cache.clear();
     for (const s of sessions.values()) cache.set(s.id, { session: s, active: Boolean(active?.[s.id]) });
   }
-  return { jobs, records, sessions: [...sessions.values()], binary, active, shells, errors };
+  return { jobs, records, sessions: [...sessions.values()], binary, active, shells, errors, doing, contexts };
+}
+
+// How many tokens the session's context has now, out of its messages (newest first), and the
+// model that counted them: { tokens, model }. After a compaction, 0 until the next answer.
+// Null when these messages don't tell.
+export function contextUsed(messages) {
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (m?.type === "compaction" && m.status === "completed") return { tokens: 0, model: null };
+    const t = m?.type === "assistant" ? m.tokens : null;
+    const tokens = t ? (t.input ?? 0) + (t.output ?? 0) + (t.reasoning ?? 0) + (t.cache?.read ?? 0) + (t.cache?.write ?? 0) : 0;
+    if (tokens > 0) return { tokens, model: m.model ?? null };
+  }
+  return null;
+}
+
+// What the session does, by the last tool in its messages (newest first): "read", "edit", "run"
+// or "web"; null for any other tool, or none since you wrote.
+const DOES = { read: "read", grep: "read", glob: "read", list: "read", edit: "edit", write: "edit", patch: "edit", apply_patch: "edit",
+  shell: "run", bash: "run", webfetch: "web", websearch: "web" };
+export function doingNow(messages) {
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (m?.type === "user") return null;
+    const tool = m?.type === "assistant" && Array.isArray(m.content) ? m.content.filter(p => p?.type === "tool").at(-1) : null;
+    if (tool) return DOES[tool.name] ?? null;
+  }
+  return null;
 }
 
 // The error that ended the latest turn (messages newest first), or null: its kind, "limit" when

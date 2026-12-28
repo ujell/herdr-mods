@@ -23,6 +23,19 @@ export function claudeTasks(labels) {
   return tasks.sort((a, b) => Number(b.work) - Number(a.work) || a.id.localeCompare(b.id));
 }
 
+// How full its context is, { used, size }: `used` in percent of what it may hold before Claude
+// compacts it, `size` in tokens or null. From claude-statusline.mjs; null when it isn't known.
+export function claudeContext(labels) {
+  let c;
+  try { c = JSON.parse(labels?.["claude.context"] ?? "null"); } catch { return null; }
+  return Number.isFinite(c?.used) ? { used: c.used, size: Number.isFinite(c.size) ? c.size : null } : null;
+}
+
+// What it does, or did last in this turn: "read", "edit", "run" or "web"; null for anything else.
+// From claude-hook.mjs.
+const DOING = new Set(["read", "edit", "run", "web"]);
+export const claudeDoing = (labels) => (DOING.has(labels?.["claude.doing"]) ? labels["claude.doing"] : null);
+
 // terminals() -> terminal address -> its tasks, where it has some. Labels on a terminal where
 // Claude no longer runs are left over, and not counted.
 export function tasksByTerminal(terminals, agents) {
