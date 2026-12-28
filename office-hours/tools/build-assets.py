@@ -432,20 +432,20 @@ def bubble(kind):
 
 
 def spotlight():
-    """The light on whoever's terminal you're looking at: a beam from the ceiling, a paler
-    edge at either side, and its pool on the floor. It goes behind them."""
-    w, h, floor = 46, 68, 62
+    """The light on whoever's terminal you're looking at: a beam from just over their head, a
+    paler edge at either side, and its pool on the floor. It goes behind them."""
+    w, h, floor = 36, 50, 47
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     mid = (w - 1) / 2
     for y in range(h):
         for x in range(w):
             d = abs(x - mid)
-            half = 5 + 15 * y / floor
-            pool = ((x - mid) / (w / 2)) ** 2 + ((y - floor) / 6) ** 2
+            half = 6 + 9 * y / floor
+            pool = ((x - mid) / (w / 2)) ** 2 + ((y - floor) / 3.5) ** 2
             if pool <= 1:
                 im.putpixel((x, y), rgba("#ffe27a")[:3] + (235 if pool <= 0.7 else 150,))
             elif y < floor and d <= half:
-                # Hardly there at the ceiling, and stronger in steps on the way down.
+                # Hardly there at the top, and stronger in steps on the way down.
                 near = (y // 6 + 1) / (floor // 6 + 1)
                 im.putpixel((x, y), rgba("#fff0a0")[:3] + (round((125 if d <= half - 3 else 65) * near ** 1.5),))
     return im
