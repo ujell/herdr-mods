@@ -1224,6 +1224,17 @@ def office_cat(frame, coat="ginger"):
     return sprite(g, colors)
 
 
+def cat_bed(front=False):
+    """The ginger cat's bed, a round one with a cushion; front: only the rim before the cat."""
+    g = ["....bbbbbbbbbbbbbb....", "..bbBBBBBBBBBBBBBBbb..", ".bbBssssssssssssssBbb.", "bbBssssssssssssssssBbb", "bbBssssssssssssssssBbb",
+         "bbbssssssssssssssssbbb", "bbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbblbblbbbbbbbbb", ".bbbbbbbbbllbbbbbbbbb."]
+    colors = {"b": "#5fa3b3", "B": "#3f7c8e", "s": "#fdeccb", "l": "#fdeccb"}
+    im = sprite(g, colors)
+    if front:
+        im.paste((0, 0, 0, 0), (0, 0, im.width, 7))
+    return im
+
+
 def written_sheet(n):
     """The sheet someone at a desk writes on, tilted so that it can be seen: n (0 to 9) of the
     last line written. The line starts at the right, as they sit on the other side."""
@@ -1356,7 +1367,7 @@ THING_SHEETS = {
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
                  "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN,
                  *(f"context-{n}" for n in range(1, 11)),
-                 *(f"office-cat-ginger-{does}" for does in CAT_DOES), "written-sheet"),
+                 *(f"office-cat-ginger-{does}" for does in CAT_DOES), "cat-bed", "cat-bed-front", "written-sheet"),
     # The other machines' offices each have one of these.
     **{f"s-office-cat-{coat}": tuple(f"office-cat-{coat}-{does}" for does in CAT_DOES) for coat in OFFICE_CATS if coat != "ginger"},
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
@@ -1511,6 +1522,8 @@ def main():
     save_anim("commit-paper", [commit_paper(i > down) for i in range(len(C.ANIMATIONS["stamp"][1]))], C.ANIMATIONS["stamp"][0], sizes)
     # What is written keeps up with the pencil.
     ms, frames = C.ANIMATIONS["writing"]
+    save_still("cat-bed", cat_bed(), sizes)
+    save_still("cat-bed-front", cat_bed(front=True), sizes)
     save_anim("written-sheet", [written_sheet(min(i, 9)) for i in range(len(frames))], ms, sizes)
     save_still("bubble-alert-old", old_alert(), sizes)
     save_still("whiteboard", whiteboard(), sizes)

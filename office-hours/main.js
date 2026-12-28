@@ -52,7 +52,8 @@ const DOOR_W = 22;
 const SPEED = 5 / 120;    // walking, u per ms
 const CAT_Y = 65;        // the office cat's feet, in the corridor
 const CAT_SPEED = 0.12, CAT_MS = 1500; // it runs, and is never longer on the way than this
-const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
+const CAT_BED_MS = 2000; // so long after you looked away it goes to bed
+const TRIP_MS = 3000;    // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
 const PICTURES = ["hills", "sunset", "shapes", "cat", "mountain", "planet", "flower", "wave", "heart", "stripes"]
@@ -753,38 +754,45 @@ export default class OfficeRooms extends View {
 
   // Every office has a cat of its own, which never leaves it. It sits on the corridor's floor
   // before whoever's terminal you're looking at, its middle at xu, and runs there when that
-  // changes. With nobody there to look at (null) it sleeps where it is, at first in the hall.
-  // `office`: { machine (null: this one), coat, x0, x1, hall (its middle) }; the cat's x is counted
-  // from x0, as the other machines' offices move when something before them grows.
+  // changes. With nobody there to look at (null) it goes to its bed after a moment and sleeps, or
+  // without a bed sleeps where it is, at first in the hall.
+  // `office`: { machine (null: this one), coat, x0, x1, home (the middle of its bed or the hall),
+  // bed (whether it has one) }; the cat's x is counted from x0, as the other machines' offices
+  // move when something before them grows.
   catAt(office, xu, cx) {
-    const { machine, coat, x0, x1, hall } = office, key = machine ?? "", cat = `office-cat-${coat}`;
-    const to = xu === null ? null : xu - x0;
-    const c = this.cats[key] ??= { x: to, dir: 1, dur: 1, moving: false }; // x null: in the hall
+    const { machine, coat, x0, x1, home, bed } = office, key = machine ?? "", cat = `office-cat-${coat}`;
+    const c = this.cats[key] ??= { x: xu === null ? null : xu - x0, dir: 1, dur: 1, moving: false }; // x null: at home
+    const to = xu !== null ? xu - x0 : bed ? null : c.x;
     const S = this.S, W = SIZE[`${cat}-walk-r`][0], H = SIZE[`${cat}-r`][1];
-    const x = c.x === null ? hall : Math.max(x0 + W / 2, Math.min(x1 - W / 2, x0 + c.x));
+    const x = c.x === null ? home : Math.max(x0 + W / 2, Math.min(x1 - W / 2, x0 + c.x));
     // Render may not re-render itself: it sets off from a timer.
-    if (to !== null && to !== c.x && to !== c.next) {
+    if (to === c.x) c.next = undefined;
+    else if (to !== c.next) {
       c.next = to;
-      cx.timer.after(0, (cx) => this.runCat(key, x - x0, to, cx));
+      cx.timer.after(to === null ? CAT_BED_MS : 0, (cx) => {
+        if (this.cats[key] === c && c.next === to) this.runCat(key, x - x0, to, home - x0, cx);
+      });
     }
-    const side = c.dir > 0 ? "r" : "l";
-    const name = c.moving ? `${cat}-walk-${side}` : xu === null ? `${cat}-sleep` : `${cat}-${side}`;
+    const side = c.dir > 0 ? "r" : "l", asleep = xu === null && to === c.x && !c.moving;
+    const name = c.moving ? `${cat}-walk-${side}` : asleep ? `${cat}-sleep` : `${cat}-${side}`;
     const [w, h] = SIZE[name];
     const whose = machine ? `${machine}'s cat` : "The office cat";
+    const up = asleep && bed ? 3 : 0; // on the cushion
     // One box for all it does, so that it glides on from where it is.
     return div().id(`office-cat-${key}`).absolute().left(this.ox + (x - W / 2) * S).top(this.oy + (CAT_Y - H) * S).w(W * S).h(H * S)
       .transition("left", { duration: c.dur, easing: "linear" })
-      .tooltip(xu === null ? `${whose}, asleep` : `${whose}, with the one you're looking at`)
-      .child(div().absolute().left((W - w) / 2 * S).top((H - h) * S).w(w * S).h(h * S).child(this.figure(name)));
+      .tooltip(asleep ? `${whose}, asleep` : xu === null ? `${whose}, off to bed` : `${whose}, with the one you're looking at`)
+      .child(div().absolute().left((W - w) / 2 * S).top((H - h - up) * S).w(w * S).h(h * S).child(this.figure(name)));
   }
 
-  runCat(key, from, x, cx) {
-    const dur = Math.max(200, Math.min(CAT_MS, Math.abs(x - from) / CAT_SPEED));
-    const c = this.cats[key] = { x, dir: x > from ? 1 : -1, dur, moving: true };
+  // To x, or home (null).
+  runCat(key, from, x, home, cx) {
+    const way = (x ?? home) - from, dur = Math.max(200, Math.min(CAT_MS, Math.abs(way) / CAT_SPEED));
+    const c = this.cats[key] = { x, dir: way > 0 ? 1 : -1, dur, moving: true };
     cx.notify();
     cx.timer.after(dur, (cx) => {
       if (this.cats[key] !== c) return; // off to someone else already
-      this.cats[key] = { ...c, dur: 1, moving: false };
+      Object.assign(c, { dur: 1, moving: false });
       cx.notify();
     });
   }
@@ -2440,14 +2448,30 @@ export default class OfficeRooms extends View {
     const shade = dark > 0 ? [div().absolute().left(0).top(0).size_full()
       .bg(`#141838${Math.round(dark * 0.1 * 255).toString(16).padStart(2, "0")}`)] : [];
 
+    // The ginger cat's bed stands beside the free rooms' door, its rim before the cat.
+    const [bedW, bedH] = SIZE["cat-bed"], bedX = lay.waitX + 4 + bedW / 2;
     const cats = [
-      { machine: null, coat: "ginger", x0: 0, x1: lay.waitX + waitW, hall: lay.lobbyX + LOBBY_W / 2 },
-      ...lay.buildings.map((b) => ({ machine: b.name, coat: b.style.cat, x0: b.hall, x1: b.end, hall: b.hall + LOBBY_W / 2 })),
+      { machine: null, coat: "ginger", x0: 0, x1: lay.waitX + waitW, home: bedX, bed: true },
+      ...lay.buildings.map((b) => ({ machine: b.name, coat: b.style.cat, x0: b.hall, x1: b.end, home: b.hall + LOBBY_W / 2 })),
     ].map((o) => this.catAt(o, lookedAt?.machine === o.machine ? lookedAt.x : null, cx));
+    cats.unshift(this.img("cat-bed", bedX - bedW / 2, CAT_Y + 1 - bedH));
+    cats.push(this.img("cat-bed-front", bedX - bedW / 2, CAT_Y + 1 - bedH));
+    // With nobody in an office (the last one out turns off the lights) its hall and corridor
+    // are dim, cat and all. The rooms there have the lights off already.
+    const dims = [];
+    const dim = (x0, x1, roomsX) => {
+      if (Object.values(this.ghosts).some((g) => g.target.x >= x0 && g.target.x < x1)) return;
+      const veil = (x, w, top) => div().absolute().left(x * S).top(top).w(w * S).bottom(0).bg("#0c102858");
+      if (roomsX > x0) dims.push(veil(x0, roomsX - x0, 0));
+      dims.push(veil(roomsX, x1 - roomsX, this.oy + ROOM_FLOOR * S));
+    };
+    // Ours: the waiting room only has its lights off after dark.
+    if (!lay.placed.length) dim(0, lay.waitX + waitW, waitOff ? lay.waitX : lay.waitX + waitW);
+    for (const b of lay.buildings) if (!b.rooms.length) dim(b.hall, b.end, b.offline ? b.hall : b.hall + LOBBY_W + DIVIDER);
 
     this.started = true;
     return div().id("office-hours").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...cats,...over, ...walkers, ...top]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...cats, ...dims, ...over, ...walkers, ...top]);
   }
 }

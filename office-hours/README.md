@@ -70,7 +70,8 @@ It follows your sun, your weather and the calendar:
   without an agent it sits at its rack, for a tab opened on a subagent with that subagent's
   agent. Every other machine's office has a cat of its own, which goes with its style: a gray
   tabby, a tuxedo cat, a Siamese, a calico or a white one. None leaves its building: when
-  you aren't looking at anyone there, it curls up and sleeps.
+  you aren't looking at anyone there, it curls up and sleeps. The ginger one goes to its bed
+  for that, beside the free rooms' door.
 
   ![Five agents at work, reading a book, writing on a sheet of paper, typing, and looking through binoculars, a ginger cat sitting before one of the desks; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
 
@@ -165,7 +166,8 @@ working gets to stamp it.
   hall with its own free rooms' door and board, then a room per space. Their
   agents show up only while they work or wait for you; done, they stay at
   their desk with the check until you've checked on them; idle, they've gone home, and
-  with nobody at work the lights are off over an empty desk.
+  with nobody at work the lights are off over an empty desk, and the hall and
+  the corridor are dim. So is this office when it has no agents at all.
   When the machine can't be reached, everyone leaves, its whole office is dark
   and its board says OFFLINE.
 - While another computer's Herdr is connected to this one (someone controls
