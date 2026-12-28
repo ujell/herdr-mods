@@ -65,11 +65,12 @@ It follows your sun, your weather and the calendar:
   binoculars when it is on the web. While it thinks, it goes on with what it did last. For
   Claude Code and OpenCode; see [Context and activity](#context-and-activity) for what
   Claude needs.
-- A spotlight is on the terminal you're looking at, the one with the focus: at its agent's
-  desk, in the waiting room, or on the way between them. A terminal without an agent has
-  it on its rack, and a tab opened on a subagent on that subagent's agent.
+- A ginger cat sits with whoever's terminal you're looking at, the one with the focus: before
+  their desk or in the waiting room. Switch to another, and it runs there. For a terminal
+  without an agent it sits at its rack, for a tab opened on a subagent with that subagent's
+  agent. When what you're looking at has no place in the office, it curls up and sleeps.
 
-  ![Five agents at work, reading a book, writing on a notepad, typing, and looking through binoculars, one of them in a spotlight; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
+  ![Five agents at work, reading a book, writing on a notepad, typing, and looking through binoculars, a ginger cat sitting before one of the desks; the stack of books on each desk is higher than on the one before, and the desks get messier](../docs/office-work.png)
 
 - The books on a desk are how full the agent's context is: one for every 10%. Hover
   them for the percentage.
@@ -455,7 +456,7 @@ agent can `arrive` and `leave` so many seconds after the office opens, and
 a working one with `"waiting": true` waits on a shell. A demo agent's `git`
 (`"clean"`, `"changes"`, `"ahead"`, `"behind"` or `"conflict"`) lights its
 lamp, and `"terminals"` adds racks: `[{ "space": "d1", "name": "npm",
-"running": true }]`. An agent or a rack with `"looking": true` has the spotlight. A blocked one has `waited` so many minutes; those with the same
+"running": true }]`. An agent or a rack with `"looking": true` has the cat. A blocked one has `waited` so many minutes; those with the same
 `folder` (and `git`) share it; `stamps` and `ships` show a commit and a parcel all the
 time. `"today"` fills the whiteboard: `{ "done": 12, "commits": 5, "waited": 80 }`
 (minutes). `"connected"` (a number) sets how many computers the

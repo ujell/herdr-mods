@@ -338,7 +338,7 @@ SCENES["office-events"] = async () => {
   v.ticks = 5; // The stamp is down, and those two glare at each other.
   return page(frame(v.render(cx).html(), 860, 160, "border:0;border-radius:9px"), 860, 160);
 };
-// What each does right now, the spotlight on the one you're looking at, and books for how full its
+// What each does right now, the cat with the one you're looking at, and books for how full its
 // context is; the longer the session, the more mess.
 SCENES["office-work"] = async () => {
   const who = [["claude", "read", 12, 12], ["openai/gpt-6.1-sol", "edit", 38, 45], ["claude", "run", 64, 130], ["google/gemma", "web", 81, 200], ["claude", "edit", 100, 320]];

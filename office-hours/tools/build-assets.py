@@ -431,26 +431,6 @@ def bubble(kind):
     return sprite(["".join(r) for r in g], {"w": "#ffffff", "x": "#e0504a" if kind == "alert" else "#3aa05a"})
 
 
-def spotlight():
-    """The light on whoever's terminal you're looking at: a beam from just over their head, a
-    paler edge at either side, and its pool on the floor. It goes behind them."""
-    w, h, floor = 36, 50, 47
-    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    mid = (w - 1) / 2
-    for y in range(h):
-        for x in range(w):
-            d = abs(x - mid)
-            half = 6 + 9 * y / floor
-            pool = ((x - mid) / (w / 2)) ** 2 + ((y - floor) / 3.5) ** 2
-            if pool <= 1:
-                im.putpixel((x, y), rgba("#ffe27a")[:3] + (235 if pool <= 0.7 else 150,))
-            elif y < floor and d <= half:
-                # Hardly there at the top, and stronger in steps on the way down.
-                near = (y // 6 + 1) / (floor // 6 + 1)
-                im.putpixel((x, y), rgba("#fff0a0")[:3] + (round((125 if d <= half - 3 else 65) * near ** 1.5),))
-    return im
-
-
 def old_alert():
     """The "!" of who has waited for long: a web across its corner, and the spider on its thread."""
     pic = bubble("alert")
@@ -1171,26 +1151,27 @@ def doghouse(with_dog):
 
 
 CAT = {"c": "#5a5a66", "C": "#44444e", "e": "#9be070", "p": "#f0a0b0", "k": "#2b2020"}
+OFFICE_CAT = {**CAT, "c": "#f2994a", "C": "#cf7430", "e": "#fff0c0"}  # inside, the one that follows you
 
 
-def cat(frame):
+def cat(frame, colors=CAT):
     """A cat sitting on the fence, its tail swinging ("a"/"b"), or curled up asleep."""
     if frame == "sleep":
         g = ["..cccccc..", ".cccccccc.", "cc.ccccccc", "cCCCCCCCcc"]
-        return sprite(g, CAT)
+        return sprite(g, colors)
     g = ["c...c.", "cccccc", "cekcek", ".cccc.", ".cccc.", "cccccc", "cccccc", ".c..c."]
     tail = [("c.", 4), (".c", 5), ("c.", 6)] if frame == "a" else [(".c", 4), ("c.", 5), (".c", 6)]
     g = [r + "." * 2 for r in g]
     for t, y in tail:
         g[y] = g[y][:6] + t
-    return sprite(g, CAT)
+    return sprite(g, colors)
 
 
-def cat_walk(frame):
+def cat_walk(frame, colors=CAT):
     """The cat walking along the fence, facing right, legs a or b."""
     g = ["........c.c.", "c.......cccc", ".c......cecc", ".cccccccccc.", "..ccccccccc."]
     g += ["..c.c...c.c."] if frame == "a" else ["...cc...cc.."]
-    return sprite(g, CAT)
+    return sprite(g, colors)
 
 
 def rabbit(frame):
@@ -1314,7 +1295,8 @@ THING_SHEETS = {
     "s-office": ("laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "rack", "rack-busy",
                  *(f"git-{color}" for color in GIT_LAMP), "git-red-blink", "bin-0", "bin-1", "bin-2", "bin-3", "trash-bag",
                  "janitor-walk", "janitor-idle", "bubble-alert-old", "whiteboard", "today-done", "today-commits", "today-waited", *WRITTEN,
-                 *(f"context-{n}" for n in range(1, 11))),
+                 *(f"context-{n}" for n in range(1, 11)),
+                 "office-cat-r", "office-cat-l", "office-cat-walk-r", "office-cat-walk-l", "office-cat-sleep"),
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
@@ -1480,7 +1462,6 @@ def main():
         save_still(f"clutter-{kind}", clutter(kind), sizes)
     for n in range(1, 11):
         save_still(f"context-{n}", context_books(n), sizes)
-    save_still("spotlight", spotlight(), sizes)
     save_still("book-pile-low", book_pile(6), sizes)
     for part in "lmr":
         save_still(f"sign-{part}", sign_piece(part), sizes)
@@ -1526,13 +1507,14 @@ def main():
     save_still("dog-sleep", dog("sleep"), sizes)
     save_still("doghouse", doghouse(False), sizes)
     save_still("doghouse-dog", doghouse(True), sizes)
-    sit = [cat("a")] * 4 + [cat("b")] * 4
-    save_anim("cat-r", sit, 500, sizes)
-    save_anim("cat-l", flip(sit), 500, sizes)
-    walk = [cat_walk("a"), cat_walk("b")]
-    save_strip("cat-walk-r", walk, 200, sizes)
-    save_strip("cat-walk-l", flip(walk), 200, sizes)
-    save_still("cat-sleep", cat("sleep"), sizes)
+    for name, colors, step in (("cat", CAT, 200), ("office-cat", OFFICE_CAT, 120)):
+        sit = [cat("a", colors)] * 4 + [cat("b", colors)] * 4
+        save_anim(f"{name}-r", sit, 500, sizes)
+        save_anim(f"{name}-l", flip(sit), 500, sizes)
+        walk = [cat_walk("a", colors), cat_walk("b", colors)]
+        save_strip(f"{name}-walk-r", walk, step, sizes)
+        save_strip(f"{name}-walk-l", flip(walk), step, sizes)
+        save_still(f"{name}-sleep", cat("sleep", colors), sizes)
     save_anim("rabbit", [rabbit("a"), rabbit("a"), rabbit("a"), rabbit("b"), rabbit("a"), rabbit("b")], 260, sizes)
     save_still("hedgehog", hedgehog(), sizes)
     save_strip("butterfly-a", [butterfly("a", "#ffd036"), butterfly("b", "#ffd036")], 140, sizes)

@@ -50,6 +50,8 @@ const CLOSED_W = 60;      // a room with nobody at work, the lights off
 const SEAT_W = 22;
 const DOOR_W = 22;
 const SPEED = 5 / 120;    // walking, u per ms
+const CAT_Y = 63;         // the office cat's feet, in the corridor
+const CAT_SPEED = 0.12, CAT_MS = 1500; // it runs, and is never longer on the way than this
 const TRIP_MS = 3000;     // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
 const PERSON = [26, 28];
@@ -748,11 +750,36 @@ export default class OfficeRooms extends View {
       .child(after(layer(), 0.74).child(frame(2)));
   }
 
-  // The light on the terminal you're looking at, its middle at xu and its pool ending at yu.
-  // It stands still, so it costs nothing while it's there.
-  spotlight(xu, yu) {
-    const [w, h] = SIZE.spotlight;
-    return this.img("spotlight", xu - w / 2, yu - h);
+  // The office cat sits on the corridor's floor before whoever's terminal you're looking at, its
+  // middle at xu, and runs there when that changes. With nobody there to look at (null) it sleeps
+  // where it is.
+  catAt(xu, cx) {
+    const c = this.cat ??= xu === null ? null : { x: xu, dir: 1, dur: 1, moving: false };
+    if (!c) return [];
+    // Render may not re-render itself: it sets off from a timer.
+    if (xu !== null && xu !== c.x && xu !== c.next) {
+      c.next = xu;
+      cx.timer.after(0, (cx) => this.runCat(xu, cx));
+    }
+    const side = c.dir > 0 ? "r" : "l", S = this.S, W = SIZE["office-cat-walk-r"][0];
+    const name = c.moving ? `office-cat-walk-${side}` : xu === null ? "office-cat-sleep" : `office-cat-${side}`;
+    const [w, h] = SIZE[name];
+    // One box for all it does, so that it glides on from where it is.
+    return [div().id("office-cat").absolute().left(this.ox + (c.x - W / 2) * S).top(this.oy + (CAT_Y - 10) * S).w(W * S).h(10 * S)
+      .transition("left", { duration: c.dur, easing: "linear" })
+      .tooltip(xu === null ? "The office cat, asleep" : "The office cat, with the one you're looking at")
+      .child(div().absolute().left((W - w) / 2 * S).top((10 - h) * S).w(w * S).h(h * S).child(this.figure(name)))];
+  }
+
+  runCat(x, cx) {
+    const from = this.cat.x, dur = Math.max(200, Math.min(CAT_MS, Math.abs(x - from) / CAT_SPEED));
+    const c = this.cat = { x, dir: x > from ? 1 : -1, dur, moving: true };
+    cx.notify();
+    cx.timer.after(dur, (cx) => {
+      if (this.cat !== c) return; // off to someone else already
+      this.cat = { ...c, dur: 1, moving: false };
+      cx.notify();
+    });
   }
 
   // A rectangle in art pixels.
@@ -1286,6 +1313,7 @@ export default class OfficeRooms extends View {
       return usual(poseAt(q.stage, this.ticks, hashOf(a.address), q.since));
     };
     const looking = lookingAt();
+    let lookX = null; // the middle of its place, when it has one here
     // Settled: what's there in the first seconds was there before; after that,
     // newcomers come in through the door and things fade in.
     const settled = this.started && Date.now() - this.bornAt > 4000;
@@ -1640,7 +1668,7 @@ export default class OfficeRooms extends View {
         const busy = t.task || (t.program && !t.program.shell);
         const x = x0 + k * RACK_W + 1;
         const what = t.program?.name ?? "shell";
-        if (t.address === looking) back.push(this.spotlight(x + rw / 2, 53));
+        if (t.address === looking) lookX = x + rw / 2;
         out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
           .tooltip(t.task ? `${r.space.name} · in the background: ${t.task}` : busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
           .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
@@ -2289,15 +2317,10 @@ export default class OfficeRooms extends View {
       const el = div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
         .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${troubles.error(a) ? troubles.error(a).message : a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status === "blocked" ? `waiting for you for ${long(waits.waited(a, now))}` : a.doing ? doingText(a.doing) : a.status}${a.context ? `\n${contextTip(a.context)}` : ""}`)
-        .on_click(() => openTab(a));
-      const trip = this.trip[a.address];
-      // The spotlight follows whoever walks; for the others it's behind the furniture.
-      if (trip && a.address === looking) {
-        const [lw, lh] = SIZE.spotlight;
-        el.child(this.picture("spotlight").absolute().left((w - lw) / 2 * S).top((h + 4 - lh) * S).w(lw * S).h(lh * S));
-      }
-      el.child(this.figure(name));
+        .on_click(() => openTab(a))
+        .child(this.figure(name));
       if (rel) return el;
+      const trip = this.trip[a.address];
       const away = trip ? trip.to === "couch" : this.spot[a.address] === "couch";
       if (away && troubles.error(a)) clouded(el);
       return hatted(el, look[a.address], a.address, name.endsWith("-slump") ? 9 : name.endsWith("-nod") ? NOD[frameAt(animOf(name), this.ticks)]
@@ -2309,7 +2332,7 @@ export default class OfficeRooms extends View {
       const under = xu < boardEnd;
       return this.img("zzz", xu + (under ? 10 : 0), (under ? BOARD_Y + boardH : yu) + ZZZ_STEPS[this.beat % ZZZ_STEPS.length]);
     };
-    const preload = new Set(["spotlight", "laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
+    const preload = new Set(["laptop-on", "laptop-off", "monitor-on", "monitor-off", "bubble-alert", "bubble-done", "zzz", "janitor-walk", "janitor-idle", "trash-bag",
       "rack", "rack-busy", "git-gray", "git-green", "git-amber", "git-blue", "git-red-blink",
       ...(Object.keys(this.stamps).length || this.parcels.length || this.courier ? ["courier-walk"] : []), // and all of its sheet
       ...(binW ? ["bin-0", "bin-1", "bin-2", "bin-3"] : []),
@@ -2339,6 +2362,10 @@ export default class OfficeRooms extends View {
         for (const name of ["battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"]) preload.add(name);
       }
       const trip = this.trip[a.address];
+      // The cat goes where they're going.
+      if (a.address === looking) {
+        lookX = (trip ? trip.to : this.spot[a.address]) === "couch" ? seatAt(this.seat[a.address] ?? 0).x + PERSON[0] / 2 : deskOf[a.address].cx;
+      }
       const tip = `${a.space_name} · ${a.title || a.app || "agent"}`;
       const machine = deskOf[a.address].room.space.machine ?? null;
       this.lastSeen[a.address] = { who, tip, machine, wet, door: doorOf(machine), pos: trip ? trip.target
@@ -2348,9 +2375,7 @@ export default class OfficeRooms extends View {
       } else if (this.spot[a.address] === "couch") {
         const slot = slotOf(this.seat[a.address] ?? 0);
         const at = { x: slot.x, y: slot.y };
-        const kind = slot.st.kind;
-        if (a.address === looking) back.push(this.spotlight(at.x + PERSON[0] / 2, 53));
-        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch" : kind === "games" ? "play"
+        const kind = slot.st.kind;        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch" : kind === "games" ? "play"
           : kind === "sofa" && onSofa[slot.st.x] > 1 ? "chat" : "sleep";
         if (kind === "pod") {
           // In the pod only the face shows, through its window.
@@ -2371,9 +2396,7 @@ export default class OfficeRooms extends View {
       } else {
         const pose = poseOf(a);
         // The head on the desk is in front of it, everyone else behind.
-        (pose === "slump" ? desks : seated).push(person(a, `${who}-${pose}`, deskAt(a.address), 1));
-        if (a.address === looking) back.push(this.spotlight(deskOf[a.address].cx, 56));
-      }
+        (pose === "slump" ? desks : seated).push(person(a, `${who}-${pose}`, deskAt(a.address), 1));      }
     }
 
     // Those walking out, fading at the door.
@@ -2400,6 +2423,6 @@ export default class OfficeRooms extends View {
     this.started = true;
     return div().id("office-hours").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...over, ...walkers, ...top]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...over, ...this.catAt(lookX, cx), ...walkers, ...top]);
   }
 }
