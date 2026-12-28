@@ -40,8 +40,8 @@ Every space is a room, every agent has a desk. Whoever needs you waves, and look
 their watch if you take long; whoever is done cheers, and whoever has nothing to do walks over to the sofa. The sign on a desk
 is a bar of the quota that is left, and the lower it gets, the more they yawn, until
 the head goes down on the desk. They act out what they do: reading, writing, typing or, on the web,
-looking through binoculars. The office cat sits with whoever's terminal you're looking at,
-and a book lands on the desk for every 10% of the context that is full. Clothes show the model, desks get messier as a session goes on, and the lamp beside each desk shows
+looking through binoculars. The office cat sits with whoever's terminal you're looking at
+(every machine's office has its own), and a book lands on the desk for every 10% of the context that is full. Clothes show the model, desks get messier as a session goes on, and the lamp beside each desk shows
 the state of its git repository. A whiteboard counts the day's finished turns and commits,
 and a tangled cable warns you when two agents work in the same folder.
 

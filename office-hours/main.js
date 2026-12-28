@@ -485,6 +485,7 @@ export default class OfficeRooms extends View {
       for (const t of [a.arrive, a.leave]) if (Number(t) > 0) cx.timer.after(Number(t) * 1000 + 20, (cx) => cx.notify());
     }
     this.ghosts = {};    // address -> { who, tip, target, dur, run, fade }: walking out
+    this.cats = {};      // machine ("": this one) -> its office's cat, see catAt()
     this.lastSeen = {};  // address -> { who, tip, pos, door }: where they were last drawn
     this.revealed = new Set(); // things drawn already (rooms, desks, stations): new ones fade in
     this.fading = {};    // key -> opacity of the veil over something new
@@ -750,34 +751,40 @@ export default class OfficeRooms extends View {
       .child(after(layer(), 0.74).child(frame(2)));
   }
 
-  // The office cat sits on the corridor's floor before whoever's terminal you're looking at, its
-  // middle at xu, and runs there when that changes. With nobody there to look at (null) it sleeps
-  // where it is.
-  catAt(xu, cx) {
-    const c = this.cat ??= xu === null ? null : { x: xu, dir: 1, dur: 1, moving: false };
-    if (!c) return [];
+  // Every office has a cat of its own, which never leaves it. It sits on the corridor's floor
+  // before whoever's terminal you're looking at, its middle at xu, and runs there when that
+  // changes. With nobody there to look at (null) it sleeps where it is, at first in the hall.
+  // `office`: { machine (null: this one), x0, x1, hall (its middle) }; the cat's x is counted
+  // from x0, as the other machines' offices move when something before them grows.
+  catAt(office, xu, cx) {
+    const { machine, x0, x1, hall } = office, key = machine ?? "";
+    const to = xu === null ? null : xu - x0;
+    const c = this.cats[key] ??= { x: to, dir: 1, dur: 1, moving: false }; // x null: in the hall
+    const S = this.S, W = SIZE["office-cat-walk-r"][0], H = SIZE["office-cat-r"][1];
+    const x = c.x === null ? hall : Math.max(x0 + W / 2, Math.min(x1 - W / 2, x0 + c.x));
     // Render may not re-render itself: it sets off from a timer.
-    if (xu !== null && xu !== c.x && xu !== c.next) {
-      c.next = xu;
-      cx.timer.after(0, (cx) => this.runCat(xu, cx));
+    if (to !== null && to !== c.x && to !== c.next) {
+      c.next = to;
+      cx.timer.after(0, (cx) => this.runCat(key, x - x0, to, cx));
     }
-    const side = c.dir > 0 ? "r" : "l", S = this.S, W = SIZE["office-cat-walk-r"][0], H = SIZE["office-cat-r"][1];
+    const side = c.dir > 0 ? "r" : "l";
     const name = c.moving ? `office-cat-walk-${side}` : xu === null ? "office-cat-sleep" : `office-cat-${side}`;
     const [w, h] = SIZE[name];
+    const whose = machine ? `${machine}'s cat` : "The office cat";
     // One box for all it does, so that it glides on from where it is.
-    return [div().id("office-cat").absolute().left(this.ox + (c.x - W / 2) * S).top(this.oy + (CAT_Y - H) * S).w(W * S).h(H * S)
+    return div().id(`office-cat-${key}`).absolute().left(this.ox + (x - W / 2) * S).top(this.oy + (CAT_Y - H) * S).w(W * S).h(H * S)
       .transition("left", { duration: c.dur, easing: "linear" })
-      .tooltip(xu === null ? "The office cat, asleep" : "The office cat, with the one you're looking at")
-      .child(div().absolute().left((W - w) / 2 * S).top((H - h) * S).w(w * S).h(h * S).child(this.figure(name)))];
+      .tooltip(xu === null ? `${whose}, asleep` : `${whose}, with the one you're looking at`)
+      .child(div().absolute().left((W - w) / 2 * S).top((H - h) * S).w(w * S).h(h * S).child(this.figure(name)));
   }
 
-  runCat(x, cx) {
-    const from = this.cat.x, dur = Math.max(200, Math.min(CAT_MS, Math.abs(x - from) / CAT_SPEED));
-    const c = this.cat = { x, dir: x > from ? 1 : -1, dur, moving: true };
+  runCat(key, from, x, cx) {
+    const dur = Math.max(200, Math.min(CAT_MS, Math.abs(x - from) / CAT_SPEED));
+    const c = this.cats[key] = { x, dir: x > from ? 1 : -1, dur, moving: true };
     cx.notify();
     cx.timer.after(dur, (cx) => {
-      if (this.cat !== c) return; // off to someone else already
-      this.cat = { ...c, dur: 1, moving: false };
+      if (this.cats[key] !== c) return; // off to someone else already
+      this.cats[key] = { ...c, dur: 1, moving: false };
       cx.notify();
     });
   }
@@ -1315,7 +1322,7 @@ export default class OfficeRooms extends View {
     // Whoever writes has a sheet before them, in the laptop's place.
     const sheetAt = (cxU) => this.img("written-sheet", cxU - 9, DESK_TOP - 5);
     const looking = lookingAt();
-    let lookX = null; // the middle of its place, when it has one here
+    let lookedAt = null; // { x, machine }: the middle of its place and whose office that's in, when it has one
     // Settled: what's there in the first seconds was there before; after that,
     // newcomers come in through the door and things fade in.
     const settled = this.started && Date.now() - this.bornAt > 4000;
@@ -1670,7 +1677,7 @@ export default class OfficeRooms extends View {
         const busy = t.task || (t.program && !t.program.shell);
         const x = x0 + k * RACK_W + 1;
         const what = t.program?.name ?? "shell";
-        if (t.address === looking) lookX = x + rw / 2;
+        if (t.address === looking) lookedAt = { x: x + rw / 2, machine: r.space.machine ?? null };
         out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
           .tooltip(t.task ? `${r.space.name} · in the background: ${t.task}` : busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
           .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
@@ -2368,12 +2375,13 @@ export default class OfficeRooms extends View {
         for (const name of ["battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"]) preload.add(name);
       }
       const trip = this.trip[a.address];
-      // The cat goes where they're going.
+      const machine = deskOf[a.address].room.space.machine ?? null;
+      // Their office's cat goes where they're going.
       if (a.address === looking) {
-        lookX = (trip ? trip.to : this.spot[a.address]) === "couch" ? seatAt(this.seat[a.address] ?? 0).x + PERSON[0] / 2 : deskOf[a.address].cx;
+        const x = (trip ? trip.to : this.spot[a.address]) === "couch" ? seatAt(this.seat[a.address] ?? 0).x + PERSON[0] / 2 : deskOf[a.address].cx;
+        lookedAt = { x, machine };
       }
       const tip = `${a.space_name} · ${a.title || a.app || "agent"}`;
-      const machine = deskOf[a.address].room.space.machine ?? null;
       this.lastSeen[a.address] = { who, tip, machine, wet, door: doorOf(machine), pos: trip ? trip.target
         : this.spot[a.address] === "couch" ? seatAt(this.seat[a.address] ?? 0) : deskAt(a.address) };
       if (trip) {
@@ -2432,9 +2440,14 @@ export default class OfficeRooms extends View {
     const shade = dark > 0 ? [div().absolute().left(0).top(0).size_full()
       .bg(`#141838${Math.round(dark * 0.1 * 255).toString(16).padStart(2, "0")}`)] : [];
 
+    const cats = [
+      { machine: null, x0: 0, x1: lay.waitX + waitW, hall: lay.lobbyX + LOBBY_W / 2 },
+      ...lay.buildings.map((b) => ({ machine: b.name, x0: b.hall, x1: b.end, hall: b.hall + LOBBY_W / 2 })),
+    ].map((o) => this.catAt(o, lookedAt?.machine === o.machine ? lookedAt.x : null, cx));
+
     this.started = true;
     return div().id("office-hours").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...this.catAt(lookX, cx), ...over, ...walkers, ...top]);
+      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...cats,...over, ...walkers, ...top]);
   }
 }
