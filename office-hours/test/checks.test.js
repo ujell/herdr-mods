@@ -65,6 +65,29 @@ test("a restart keeps who waits, and a look in one window counts in the other", 
   assert.equal(one.save([a], looked, NOW + LOOK_MS), null);
 });
 
+test("with a shell left running, a look counts for its turn only, though `since` stays", () => {
+  const c = new Checks(), one = { ...agent("done"), turn: 1 }, two = { ...agent("done"), turn: 2 };
+  c.look([one], one.address, null, NOW);
+  c.look([one], one.address, null, NOW + LOOK_MS);
+  const kept = c.save([one], null, NOW + LOOK_MS);
+  assert.equal(c.save([one], kept, NOW + LOOK_MS), null);
+  const restarted = new Checks();
+  restarted.look([one], null, kept, NOW + 5000);
+  assert.equal(restarted.waiting(one), false);
+  c.look([agent("working")], null, kept, NOW + 6000);
+  c.look([two], null, kept, NOW + 7000);
+  assert.equal(c.waiting(two), true);
+  assert.deepEqual(c.save([two], kept, NOW + 7000)[two.address], { since: NOW, turn: 2, looked: false });
+});
+
+test("doesn't wait again when the shell it left ends", () => {
+  const c = new Checks(), a = { ...agent("done"), turn: 1 }, ended = agent("done", NOW + 9e4);
+  c.look([a], a.address, null, NOW);
+  c.look([a], a.address, null, NOW + LOOK_MS);
+  c.look([ended], null, null, NOW + 9e4);
+  assert.equal(c.waiting(ended), false);
+});
+
 test("keeps those of a machine that is off, for a week", () => {
   const c = new Checks(), kept = { "box/t1": { since: NOW, looked: false } };
   assert.equal(c.save([], kept, NOW + 60000), null);

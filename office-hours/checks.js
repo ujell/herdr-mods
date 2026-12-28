@@ -10,10 +10,13 @@ export const LOOK_MS = 3000; // shorter is only passing by
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000; // for agents not there now: their machine may be off
 
 const over = (a) => a.status === "idle" || a.status === "done";
+// Whether two are of the same turn. `since` alone doesn't tell for an agent with a shell left
+// running: it calls itself working from one turn to the next, so those have their `turn` too.
+const sameTurn = (a, b) => (a?.since ?? null) === (b?.since ?? null) && (a?.turn ?? null) === (b?.turn ?? null);
 
 export class Checks {
   constructor() {
-    this.marks = {}; // address -> { since, looked }, for those whose turn was seen to end
+    this.marks = {}; // address -> { since, turn, looked }, for those whose turn was seen to end
     this.busy = {};  // address -> true: was at work at the last look
     this.eyes = {};  // address -> since when you've been looking at it
   }
@@ -30,12 +33,13 @@ export class Checks {
         this.busy[k] = true;
         continue;
       }
-      const saved = since !== null && kept?.[k]?.since === since ? kept[k] : null;
+      const saved = since !== null && sameTurn(kept?.[k], a) ? kept[k] : null;
       if (!this.marks[k] && (this.busy[k] || a.status === "done" || saved)) this.marks[k] = { since, looked: false };
       delete this.busy[k];
       const m = this.marks[k];
       if (!m) continue;
       m.since = since;
+      m.turn = a.turn ?? null;
       if (saved?.looked) m.looked = true;
       if (m.looked || here !== k) { delete this.eyes[k]; continue; }
       this.eyes[k] ??= now;
@@ -57,11 +61,13 @@ export class Checks {
     for (const [k, m] of Object.entries(kept ?? {})) if (!here.has(k) && now - m.since < KEEP_MS) next[k] = m;
     for (const k of here) {
       const m = this.marks[k];
-      if (m && m.since !== null) next[k] = { since: m.since, looked: m.looked || (kept?.[k]?.since === m.since && kept[k].looked) };
+      if (!m || m.since === null) continue;
+      next[k] = { since: m.since, looked: m.looked || (sameTurn(kept?.[k], m) && kept[k].looked) };
+      if (m.turn !== null) next[k].turn = m.turn;
     }
     const keys = Object.keys(next);
     const same = keys.length === Object.keys(kept ?? {}).length
-      && keys.every((k) => kept[k]?.since === next[k].since && kept[k].looked === next[k].looked);
+      && keys.every((k) => kept[k] && sameTurn(kept[k], next[k]) && kept[k].looked === next[k].looked);
     return same ? null : next;
   }
 }

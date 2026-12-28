@@ -13,7 +13,7 @@ import { agents, focused, spaces, terminals, panes, exec, hc, window, machines a
 import { SIZE, STRIPS, SHEETS, PEOPLE_PER_OUTFIT, HATS_FIT, NOD } from "./assets.js";
 import { day, decorations, lookAt } from "./calendar.js";
 import { CHECKS, Checks } from "./checks.js";
-import { withTasks } from "./claude.js";
+import { leftWaiting, settled, withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tagLeft } from "./folders.js";
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
@@ -661,15 +661,24 @@ export default class OfficeRooms extends View {
     this.errand("courier", door, x, speed, 900, () => { this.parcels = this.parcels.filter((k) => k !== addr); }, (cx) => this.callCourier(cx), cx);
   }
 
+  // Herdr's agents, those done that only left a shell running (see claude.js).
+  people() {
+    const helper = core(), at = new Map(terminals().map((t) => [t.address, t]));
+    return agents().map((a) => {
+      const t = at.get(a.address);
+      return settled(a, { msg: t?.report?.msg, turn: t?.turn, tasks: helper?.claude.tasks(t?.labels), background: this.background?.[a.address] });
+    });
+  }
+
   // Sees whose turn ended and whom you're looking at: the terminal with the focus, in a window
   // you're using. Gives how long until that counts, in ms, or null.
   checkOn(now) {
     const here = window()?.active ? focused()?.terminal ?? null : null;
-    return this.checks.look(agents(), here, shared(CHECKS), now);
+    return this.checks.look(this.people(), here, shared(CHECKS), now);
   }
 
   keepChecks() {
-    const next = this.checks.save(agents(), shared(CHECKS), Date.now());
+    const next = this.checks.save(this.people(), shared(CHECKS), Date.now());
     if (next) setShared(CHECKS, next);
   }
 
@@ -819,14 +828,21 @@ export default class OfficeRooms extends View {
     const fake = demo();
     const all = [...(fake.only ? [] : spaces()), ...fake.spaces];
     const machineOf = new Map(all.map((s) => [s.id, s.machine ?? null]));
-    // An agent whose turn ended (done or idle) with a task of its own still running
-    // in the background (a shell it left going) is still at work, waiting on it.
-    const bg = (a) => (this.background?.[a.address] && (a.status === "done" || a.status === "idle")
-      ? { ...a, status: "working", waiting: true, task: this.background[a.address] } : a);
+    const now = Date.now();
+    // Whose turn ended is done until you've looked at them, whatever Herdr says (see checks.js).
+    const looking = fake.only ? null : this.checkOn(now);
+    // An agent whose turn ended (done or idle) with a task of its own still running in the
+    // background is still at work, waiting on it. When that's only a shell it `left`, you
+    // look at it first.
+    const bg = (a) => {
+      if (a.left) return this.checks.waiting(a) ? a : leftWaiting(a);
+      return this.background?.[a.address] && (a.status === "done" || a.status === "idle")
+        ? { ...a, status: "working", waiting: true, task: this.background[a.address] } : a;
+    };
     const viewing = viewers();
     const helper = core();
     const labels = new Map(fake.only ? [] : terminals().map((t) => [t.address, t.labels]));
-    const real = fake.only ? [] : agents().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), helper?.claude.tasks(labels.get(a.address))));
+    const real = fake.only ? [] : this.people().filter((a) => !viewing.has(a.address)).map((a) => withTasks(bg(a), helper?.claude.tasks(labels.get(a.address))));
     // How full its context is, and what it does right now.
     const contexts = fromCore(CONTEXT), does = fromCore(DOING);
     const withWork = (a) => {
@@ -835,9 +851,6 @@ export default class OfficeRooms extends View {
     };
     // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
     const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
-    const now = Date.now();
-    // Whose turn ended is done until you've looked at them, whatever Herdr says (see checks.js).
-    const looking = fake.only ? null : this.checkOn(now);
     const unlessChecked = (a) => (this.checks.waiting(a) ? { ...a, status: "done" } : a);
     const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space)))
       .map((a) => withWork(unlessChecked(withQuota(a, machineOf.get(a.space), now))));
@@ -2347,7 +2360,7 @@ export default class OfficeRooms extends View {
       // nobody glides between the two kinds of position.
       const el = div().id(`${rel ? "pod" : "p"}-${a.address}`).absolute().left(ox + pos.x * S).top(oy + pos.y * S).w(w * S).h(h * S)
         .transition("left", { duration: dur, easing: "linear" }).transition("top", { duration: dur, easing: "linear" })
-        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${troubles.error(a) ? troubles.error(a).message : a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status === "blocked" ? `waiting for you for ${long(waits.waited(a, now))}` : a.doing ? doingText(a.doing) : a.status}${a.context ? `\n${contextTip(a.context)}` : ""}`)
+        .cursor_pointer().tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · ${troubles.error(a) ? troubles.error(a).message : a.task ? `waiting on: ${a.task}` : waiting(a) ? "waiting on a shell" : a.status === "blocked" ? `waiting for you for ${long(waits.waited(a, now))}` : a.doing ? doingText(a.doing) : a.left ? `done, still running: ${a.left}` : a.status}${a.context ? `\n${contextTip(a.context)}` : ""}`)
         .on_click(() => openTab(a))
         .child(this.figure(name));
       if (rel) return el;

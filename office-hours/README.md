@@ -23,7 +23,9 @@ It follows your sun, your weather and the calendar:
   while a task it started still runs in the background stays at its desk
   that way too, the task in its tooltip: the terminal's records say so, and
   the office asks `hc get` about such agents every 10 seconds while the
-  window is active.
+  window is active. When Claude Code's turn is over and all it left running is a
+  shell, such as a dev server, it's done first: it waves until you've checked on it, and
+  leans back then. The office can't tell a server from a build, so it waves for both.
 - Blocked agents wave with a red "!". After 2 minutes they frown and look at their
   watch; after 10 they sit there, chin in hand, and a spider moves in on the "!". So
   you see who has waited longest. Hover them for how long.

@@ -1,7 +1,7 @@
 // What Claude Code has running, as its agent shows it.
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { withTasks } from "../claude.js";
+import { leftWaiting, settled, withTasks } from "../claude.js";
 import { claudeTasks } from "../../ujell-core/claude.js";
 
 const label = (kind, title) => JSON.stringify({ kind, title });
@@ -32,6 +32,27 @@ test("labels left by a Claude that is gone don't count for another program", () 
   const other = { address: "t2", app: "opencode", status: "idle" };
   assert.equal(withTasks(other, both), other);
   assert.equal(withTasks(claude, []), claude);
+});
+
+const busy = { ...claude, status: "working" }, msg = "1 shell still running";
+
+test("with only a shell left running it's done, and waits on that once you've looked", () => {
+  const a = settled(busy, { msg, turn: 4, tasks: shell });
+  assert.deepEqual([a.status, a.turn, a.left], ["done", 4, "Dev server"]);
+  const looked = leftWaiting(a);
+  assert.deepEqual([looked.status, looked.waiting, looked.task], ["working", true, "Dev server"]);
+  assert.equal(settled(busy, { msg: "2 shells still running" }).left, "a shell"); // without the core
+  assert.equal(settled(claude, { tasks: shell, background: "Dev server" }).status, "done");
+  assert.equal(leftWaiting(claude), claude);
+});
+
+test("it isn't done in its turn, with a subagent at work, or with a task nobody knows", () => {
+  assert.equal(settled(busy, { msg: "Checking why 1 shell still running blocks the port", tasks: shell }), busy);
+  assert.equal(settled(busy, { tasks: shell }), busy);
+  assert.equal(settled(busy, { msg, tasks: both }), busy);
+  assert.equal(settled(claude, { background: "Something" }), claude);
+  const other = { address: "t2", app: "opencode", status: "idle" };
+  assert.equal(settled(other, { tasks: shell, background: "A subagent" }), other);
 });
 
 test("without ujell core an agent is as Herdr tells it", () => {
