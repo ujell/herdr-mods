@@ -14,12 +14,13 @@ shows which ones are ready and which still need something.
 | **Tabs extended** | Whether it takes the place of the tab bar. |
 | **Files extended** | Whether it takes the place of the Files panel; the Files button in the tab bar; whether Markdown opens formatted or as source. |
 | **Office hours** | Whether it shows; location, light, weather, outfits for models, and the decorations: seasons, extras and each festive day. Click a day's name to see it now. |
+| **Goals** | Whether it shows; whether it says what looks finished; Ollama's model and address. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
 | **ujell mod updates** | Whether it shows; the folder of your checkout. |
 | **Remote clients** | Whether it shows; names for addresses, and the line along its top. |
 | **OpenCode config** | Opens its dialog. |
 | **ujell core** | Whether it runs; which mods use it. |
-| **Shortcuts** | Keys for this panel, quick answer, the office and the OpenCode dialog. |
+| **Shortcuts** | Keys for this panel, quick answer, the office, the goals and the OpenCode dialog. |
 
 Each of the office's festive days has its own switch, and can be looked at any time:
 
@@ -38,7 +39,7 @@ Like Herdr's own Settings, it saves each change at once:
 
 - **A mod's settings and place:** the file of the layout you're looking at
   (`layouts/<name>.json`). Turning a mod on puts its block where it fits: by the
-  tabs, under the spaces, above or below the terminals, or in the status bar. Turned off, its settings and
+  tabs, under the spaces, above, below or beside the terminals, or in the status bar. Turned off, its settings and
   place are remembered. Before its first change after opening, the panel saves
   the layout as `<name>.json.bak-ujell-mod-settings`. Herdr's own layouts can't be
   changed, so there the panel offers to make your own copy.

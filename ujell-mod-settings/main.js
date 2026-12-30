@@ -12,7 +12,7 @@ import {
 } from "herdr";
 import {
   CORE, MODS, MOVE_MS, NEEDS_CORE, REPLACES, USES_CORE, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, propsOf, readDecorations,
-  readHost, readLocation, readMoves, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
+  readAddress, readHost, readLocation, readMoves, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
 } from "./model.js";
 
 const WELCOMED = "ujell-mod-settings.welcomed", KEPT = "ujell-mod-settings.kept";
@@ -29,6 +29,7 @@ const SHORTCUTS = [
   { id: "qa-next", title: "Answer the next agent that needs you", mod: "quick-answer", section: "global", action: "quick-answer.next" },
   { id: "qa-close", title: "Close the agent you're answering", mod: "quick-answer", section: "global", action: "quick-answer.close" },
   { id: "office", title: "Show or hide the office", mod: "office-hours", section: null, action: "layout.toggle:office-hours" },
+  { id: "goals", title: "Show or hide your goals", mod: "goals", section: null, action: "layout.toggle:goals-panel" },
   { id: "occ-open", title: "Open OpenCode config", mod: "opencode-config", section: "global", action: "mod.open:opencode-config" },
   { id: "occ-save", title: "Save in OpenCode config", mod: "opencode-config", section: "mod:opencode-config", action: "opencode-config.save" },
   { id: "occ-close", title: "Close OpenCode config", mod: "opencode-config", section: "mod:opencode-config", action: "opencode-config.close" },
@@ -277,6 +278,15 @@ export default class ModSettings extends View {
     this.field("lon", "11.6", place, prop("office-hours", (p) => p.location?.lon));
     this.field("model", "part of a model's name", (_t, cx) => this.addOutfit(cx));
     this.field("repo", "~/code/herdr-mods", (text, cx) => this.saveRepo(text, cx), prop("ujell-mod-updates", (p) => p.repo));
+    this.field("goals-model", "the first one there", (text, cx) => this.setProp("goals", { model: text.trim() }, cx, "goals-model"), prop("goals", (p) => p.model));
+    this.field("goals-host", "http://127.0.0.1:11434", (text, cx) => {
+      const host = text.trim() ? readAddress(text) : "";
+      if (host === null) {
+        this.errors["goals-host"] = "Write it like http://127.0.0.1:11434.";
+        return cx.notify();
+      }
+      this.setProp("goals", { host }, cx, "goals-host");
+    }, prop("goals", (p) => p.host));
     this.field("address", "192.0.2.10", (_t, cx) => this.addName(cx));
     this.field("name", "laptop", (_t, cx) => this.addName(cx));
     for (const s of SHORTCUTS) {
@@ -591,6 +601,19 @@ export default class ModSettings extends View {
     ], "Click a line to open its agent, or set a key under Shortcuts.")];
   }
 
+  goals(t, p) {
+    return [
+      this.group(t, "Suggestions", [
+        this.row(t, "Say what looks finished", "Looks at a project's goals when an agent there stops. Only you tick them off.",
+          this.toggle(t, "goals-suggest", p.suggest !== false, (_e, cx) => this.setProp("goals", { suggest: p.suggest === false ? null : false }, cx))),
+      ]),
+      this.group(t, "Ollama", [
+        this.row(t, "Model", "Its name in Ollama. Empty: the first one that runs on your computer.", this.input(t, "goals-model", 220), this.errors["goals-model"]),
+        this.row(t, "Address", "Empty: Ollama on this computer.", this.input(t, "goals-host", 220), this.errors["goals-host"]),
+      ], "What you type, your goals, what git did and the last lines of agents' terminals go to this address and model, nowhere else. Without Ollama it is a plain list."),
+    ];
+  }
+
   updates(t) {
     return [this.group(t, "Repository", [
       this.row(t, "Your checkout", "The folder you cloned the mods into.", [
@@ -642,7 +665,7 @@ export default class ModSettings extends View {
     if (this.page === "shortcuts") parts = this.shortcuts(t);
     else {
       const p = propsOf(this.file?.tree, this.page);
-      const pages = { "files-extended": () => this.filesGit(t, p), "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), gitea: () => this.gitea(t, p), "office-hours": () => this.office(t, p), "ujell-mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t), [CORE]: () => this.core(t) };
+      const pages = { "files-extended": () => this.filesGit(t, p), "where-was-i": () => this.whereWasI(t, p), "quick-answer": () => this.answer(t, p), goals: () => this.goals(t, p), gitea: () => this.gitea(t, p), "office-hours": () => this.office(t, p), "ujell-mod-updates": () => this.updates(t), "remote-clients": () => this.remote(t, p), "opencode-config": () => this.opencode(t), [CORE]: () => this.core(t) };
       const usable = this.installed.has(this.page) && (this.page === "opencode-config" || this.page === CORE || blockOf(this.file?.tree, this.page));
       parts = [...this.head(t, this.page), ...(usable ? pages[this.page]?.() ?? [] : [])];
     }

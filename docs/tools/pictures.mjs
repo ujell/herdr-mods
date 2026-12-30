@@ -93,7 +93,7 @@ H.herdr = { theme: () => T, checking: () => false, props: () => H.props, shared:
   home: () => "/home/alice", appHome: () => "/app", settings: () => ({ zoom: 1 }), window: () => ({ active: true, visible: true, platform: "macos", titlebar: "native" }),
   spaces: () => H.spaces, panes: () => H.panes, agents: () => H.agents, terminals: () => H.terminals, machines: () => H.machines ?? [], focused: () => null, keys: () => [], knownAgents: async () => H.known,
   readTextFile: async (p) => H.files[p] ?? null, writeTextFile: no, exec: (c, a, o) => H.exec?.(c, a, o) ?? no(), hc: (a) => H.hc?.(a) ?? no(),
-  run() {}, openOverlay() {}, closeOverlay() {}, notify() {}, pickFolder: no, nextCommand: () => new Promise(() => {}), watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }) };
+  run() {}, openOverlay() {}, closeOverlay() {}, notify() {}, playSound() {}, pickFolder: no, nextCommand: () => new Promise(() => {}), watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }) };
 const stub = (o, n) => Object.keys(o).map((k) => `export const ${k} = H.${n}.${k};`).join("");
 registerHooks({
   resolve: (s, c, next) => (["gpui-kit", "gpui-base", "herdr"].includes(s) ? { url: `stub:${s}`, shortCircuit: true, format: "module" } : next(s, c)),
@@ -205,6 +205,49 @@ const SCENES = {
     v.loaded = true; v.failed = [];
     return page(frame(v.render(cx).html(), 372, 452), 372, 452);
   },
+  // A morning, a proposal for what was typed, and later the same day with what looks finished.
+  async goals() {
+    world();
+    const { today } = await load("goals/model.js");
+    const day = (ago) => today(NOW - ago * DAY), date = today(NOW);
+    const file = (now, whenever, done) => `# Goals\n\n## Today\n\n${now.join("\n")}\n\n## Whenever\n\n${whenever.join("\n")}\n\n## Done\n\n${done.join("\n")}\n`;
+    const paper = `- [ ] Read the paper on tiny models · since ${day(4)}`, talks = `- [ ] Look at the results from the conference · since ${day(1)}`;
+    const refunds = `- [ ] Write tests for refunds · @billing-api · since ${day(1)}`;
+    const old = [`- [x] Speed up the image upload · @storefront · since ${day(1)} · done ${day(1)}`, `- [x] Review the pricing page · since ${day(1)} · done ${day(1)}`];
+    const show = async (text, more = () => {}) => {
+      H.files["/app/goals.md"] = text;
+      const v = await start("goals");
+      more(v);
+      return frame(v.render(cx).html(), 372, 520);
+    };
+    const add = (title, list, project = null, at = null) => ({ do: "add", title, list, project, at });
+    const morning = await show(file([refunds], [paper, talks], old));
+    H.shared["goals.greeted"] = date;
+    const said = await show(file([refunds], [paper, talks], old), (v) => { v.reply = { answer: "", changes: [add("Implement dark mode for the checkout", "today", "storefront"), add("Merge the export branch", "today", "billing-api"), add("Check the load test results", "today", null, `${date} 23:00`)] }; });
+    H.agents[1].tab_name = "Implement dark mode for the checkout";
+    H.shared["goals.hints"] = { "Merge the export branch": { seen: "x", finished: true, why: "Merged, and the tests pass" } };
+    const later = await show(file([`- [ ] Implement dark mode for the checkout · @storefront · since ${date}`, `- [ ] Merge the export branch · @billing-api · since ${date}`, `- [ ] Check the load test results · ${date} 23:00 · since ${date}`],
+      [paper, talks], [...old, `- [x] Write tests for refunds · @billing-api · since ${day(1)} · done ${date}`]));
+    return page(`<div style="display:flex;gap:16px">${morning}${said}${later}</div>`, 1148, 520);
+  },
+  // The button by the tabs, and the panel it opens beside the terminal.
+  async "goals-window"() {
+    world();
+    const { today } = await load("goals/model.js");
+    const day = (ago) => today(NOW - ago * DAY), date = today(NOW), dark = "Implement dark mode for the checkout";
+    H.files["/app/goals.md"] = `## Today\n\n- [ ] ${dark} · @storefront · since ${date}\n- [ ] Merge the export branch · @billing-api · since ${date}\n- [ ] Check the load test results · ${date} 23:00 · since ${date}\n\n## Whenever\n\n- [ ] Read the paper on tiny models · since ${day(4)}\n- [ ] Look at the results from the conference · since ${day(1)}\n\n## Done\n\n- [x] Write tests for refunds · @billing-api · since ${day(1)} · done ${date}\n`;
+    Object.assign(H.shared, { "goals.greeted": date, "goals.hints": { "Merge the export branch": { seen: "x", finished: true, why: "Merged, and the tests pass" } } });
+    H.spaces[0].tabs = H.spaces[0].tabs.slice(1, 2).map((tab) => ({ ...tab, name: dark, named: true, active: true }));
+    H.agents[1].tab_name = dark;
+    H.layout = { id: "root", children: [{ id: "goals-panel" }] };
+    const tabs = (await start("tabs-extended")).render(cx).html();
+    const toggle = (await start("goals", { role: "toggle" })).render(cx).html();
+    const panel = (await start("goals")).render(cx).html();
+    const l = (text, color = T.foreground) => `<span style="color:${color}">${esc(text)}</span>\n`;
+    const terminal = l("> Add a dark mode to the checkout, with the colors of the shop", T.muted) + "\n" + l("The shop's dark colors are in tokens.css. I'll use them for the") + l("checkout's form, summary and buttons.") + "\n" + l("  Edit  src/checkout/summary.css", T.ansi4) + l("  Edit  src/checkout/form.css", T.ansi4) + "\n" + l("Checking the contrast…", T.working);
+    return page(frame(`<div style="display:flex;height:44px"><div style="flex:1 1 0;min-width:0">${tabs}</div><div style="width:122px">${toggle}</div></div>
+      <div style="display:flex;gap:8px;padding:8px;height:516px;background:${T.canvas}"><pre style="flex:1 1 0;margin:0;padding:16px 18px;border:1px solid #d5d5d0;border-radius:10px;background:${T.background};font:13px/1.5 'Geist Mono'">${terminal}</pre><div style="width:372px">${panel}</div></div>`, 1080, 562), 1080, 562);
+  },
   async "quick-answer"() {
     world();
     H.layout = { id: "root", children: [{ id: "quick-answer", type: "block", size: { px: 61 } }, { id: "quick-answer-terminal", content: { terminal: "t-s2-0" }, size: { px: 190 } }] };
@@ -283,9 +326,9 @@ const SCENES = {
   },
   ...Object.fromEntries([["ujell-mod-settings", "welcome"], ["ujell-mod-settings-office", "office-hours"]].map(([name, tab]) => [name, async () => {
     const block = (mod, props) => ({ id: mod, type: "block", content: { mod, ...(props ? { props } : {}) } });
-    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tabs-extended"), block("files-extended"), block("spaces-extended"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("gitea"), block("ujell-mod-updates", { repo: "~/herdr-mods" }),
+    H.files = { "/app/layouts/main.json": JSON.stringify({ id: "root", type: "column", children: [block("tabs-extended"), block("files-extended"), block("spaces-extended"), block("where-was-i"), block("ujell-core"), block("quick-answer"), block("goals", { role: "toggle" }), block("gitea"), block("ujell-mod-updates", { repo: "~/herdr-mods" }),
       block("office-hours", { location: { lat: 48.1, lon: 11.6 }, ...(tab === "welcome" ? {} : { decorationsOff: ["carnival"], decorationsShow: "halloween" }) })] }), "/app/keys.json": "{}", "/app/installed.json": "{}" };
-    for (const m of ["ujell-mod-settings", "spaces-extended", "where-was-i", "quick-answer", "tabs-extended", "files-extended", "office-hours", "gitea", "ujell-mod-updates", "remote-clients", "opencode-config", "ujell-core"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
+    for (const m of ["ujell-mod-settings", "spaces-extended", "where-was-i", "quick-answer", "tabs-extended", "files-extended", "office-hours", "goals", "gitea", "ujell-mod-updates", "remote-clients", "opencode-config", "ujell-core"]) H.files[`/app/mods/${m}/mod.json`] = "{}";
     for (const f of ["assets.js", "calendar.js"]) H.files[`/app/mods/office-hours/${f}`] = readFileSync(join(REPO, "office-hours", f), "utf8");
     const v = await start("ujell-mod-settings", { page: tab });
     // The office's tab scrolled down to its festive days.

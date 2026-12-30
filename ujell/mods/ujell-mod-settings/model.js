@@ -8,6 +8,7 @@ export const MODS = [
   { id: "tabs-extended", title: "Tabs extended", about: "The tab bar with shortcuts after the last tab, for a terminal and each installed agent. Right-click a tab to merge others into it." },
   { id: "files-extended", title: "Files extended", about: "The Files panel with what's new, changed or deleted, and Markdown you can read." },
   { id: "office-hours", title: "Office hours", about: "A pixel-art office with a room per space and a desk per agent." },
+  { id: "goals", title: "Goals", about: "What you want to get done today, beside your terminals. A model on your computer sorts it, and says what looks finished." },
   { id: "gitea", title: "Gitea issues", about: "A button for the open issues of the current space's repository." },
   { id: "ujell-mod-updates", title: "ujell mod updates", about: "Says when your copies of these mods are older than the ones on the git server." },
   { id: "remote-clients", title: "Remote clients", about: "Shows when Herdr on another computer is connected to this one." },
@@ -29,13 +30,21 @@ const BLOCKS = {
   "where-was-i": { id: "where-was-i", size: { px: 360 }, min: 31 }, // folded, it is 31 high
   "quick-answer": { id: "quick-answer", size: { px: 1 } }, // it grows by a line per agent
   "office-hours": { id: "office-hours", size: { px: 160 }, min: 156, max: 400 },
+  goals: { id: "goals-toggle", props: { role: "toggle" }, size: { px: 122 } }, // and its panel, below
   gitea: { id: "gitea-toggle", props: { role: "toggle" }, size: { px: 96 } },
   "ujell-mod-updates": { id: "ujell-mod-updates", size: { px: 1 } }, // it widens itself
   "remote-clients": { id: "remote-clients", size: { px: 130 } },
   "ujell-mod-settings": { id: "ujell-mod-settings", props: { role: "button" }, size: { px: 40 } },
   "ujell-core": { id: "ujell-core", size: { px: 1 } }, // it shows nothing, but must be in the layout to run
 };
-const SELF_SIZED = ["ujell-mod-updates", "quick-answer"]; // they find their block by its id
+// What the button of Goals opens; it finds it by its id. The mod's own block, with its settings, is
+// the button.
+const GOALS_PANEL = "goals-panel";
+const goalsPanel = () => ({
+  id: GOALS_PANEL, type: "column", children: [{ id: "goals", type: "block", content: { mod: "goals" } }],
+  size: { px: 372 }, min: 280, max: 720, hidden: true,
+});
+const SELF_SIZED =["ujell-mod-updates", "quick-answer"]; // they find their block by its id
 const ANSWERING = "quick-answer-terminal"; // the block quick-answer adds while an agent is open
 const TAB_BARS = ["tabs", "tabs-extended", "sheet-tabs", "terminals-bar"];
 // Mods that take the place of one of Herdr's own, instead of a block of their own.
@@ -67,7 +76,7 @@ export function pathTo(node, match) {
   return null;
 }
 
-const shows = (...mods) => (n) => mods.includes(n.content?.mod);
+const shows = (...mods) => (n) => mods.includes(n.content?.mod) && (n.content.mod !== "goals" || n.content.props?.role === "toggle");
 export const blockOf = (tree, mod) => pathTo(tree, shows(mod))?.at(-1) ?? null;
 export const propsOf = (tree, mod) => blockOf(tree, mod)?.content.props ?? {};
 
@@ -105,6 +114,14 @@ export function addMod(tree, mod, was) {
     if (!own) return `This layout has no ${replaced.what} to replace.`;
     own.content = { ...own.content, mod };
     return null;
+  }
+  if (mod === "goals" && !pathTo(tree, (n) => n.id === GOALS_PANEL)) {
+    const terminals = pathTo(tree, (n) => n.content?.tab !== undefined);
+    if (!(terminals?.length > 1)) return "This layout has no place beside its terminals for the panel.";
+    if (!(pathTo(tree, shows(...TAB_BARS))?.length > 1)) return "This layout has no tab bar to put it by.";
+    const panel = was?.panel ? structured(was.panel) : goalsPanel();
+    if (terminals.at(-2).type === "row") terminals.at(-2).children.push(panel);
+    else putBeside(tree, terminals, panel);
   }
   const { id, size, min, max, props } = BLOCKS[mod];
   const block = kept ? structured(kept) : {
@@ -182,8 +199,21 @@ export function keepsOn(tree, mod) {
 
 const structured = (value) => JSON.parse(JSON.stringify(value));
 
+// Takes the node at the end of `path` out, and undoes the row putBeside made for it.
+function takeOut(path) {
+  const parent = path.at(-2), above = path.at(-3);
+  parent.children.splice(parent.children.indexOf(path.at(-1)), 1);
+  const [left] = parent.children;
+  if (above && parent.type === "row" && parent.children.length === 1 && parent.id === `${left.id}-row`) {
+    const { size, min, max, hidden } = parent;
+    const outer = Object.fromEntries(Object.entries({ size, min, max, hidden }).filter(([, v]) => v !== undefined));
+    above.children[above.children.indexOf(parent)] = { ...left, ...outer };
+  }
+}
+
 // Takes a mod out of a layout. Returns { block, parent, after } to put it back with addMod: the
-// block, and the ids of the node it was in and of the one it came after. Null when it wasn't there.
+// block, and the ids of the node it was in and of the one it came after; for Goals also its
+// `panel`. Null when it wasn't there.
 export function removeMod(tree, mod) {
   const path = pathTo(tree, shows(mod));
   if (!path || path.length < 2) return null;
@@ -195,13 +225,11 @@ export function removeMod(tree, mod) {
   if (mod === "quick-answer") parent.children = parent.children.filter((c) => c.id !== ANSWERING);
   const index = parent.children.indexOf(node);
   const taken = { block: structured(node), parent: parent.id ?? null, after: parent.children[index - 1]?.id ?? null };
-  parent.children.splice(index, 1);
-  // Undo the row putBeside made.
-  const [left] = parent.children, above = path.at(-3);
-  if (above && parent.type === "row" && parent.children.length === 1 && parent.id === `${left.id}-row`) {
-    const { size, min, max, hidden } = parent;
-    const outer = Object.fromEntries(Object.entries({ size, min, max, hidden }).filter(([, v]) => v !== undefined));
-    above.children[above.children.indexOf(parent)] = { ...left, ...outer };
+  takeOut(path);
+  const panel = mod === "goals" ? pathTo(tree, (n) => n.id === GOALS_PANEL) : null;
+  if (panel?.length > 1) {
+    taken.panel = structured(panel.at(-1));
+    takeOut(panel);
   }
   return taken;
 }
@@ -229,6 +257,12 @@ export function setProps(tree, mod, patch) {
 export function readHost(text) {
   const host = String(text).trim().toLowerCase().replace(/^[a-z+]+:\/\//, "").replace(/^[^@/]*@/, "").replace(/\/.*$/, "");
   return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(host) ? host : null;
+}
+
+// Where Ollama is: an http or https address without what follows the port, or null.
+export function readAddress(text) {
+  const address = String(text).trim().replace(/\/+$/, "");
+  return /^https?:\/\/(?:[a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:]+\])(:\d{1,5})?$/i.test(address) ? address : null;
 }
 
 // { location } (undefined when both are empty), or { error }.

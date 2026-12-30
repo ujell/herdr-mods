@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  MOVE_MS, addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, pathTo, propsOf, readDecorations, readHost, readKey, readLocation, readMoves,
+  MOVE_MS, addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, pathTo, propsOf, readAddress, readDecorations, readHost, readKey, readLocation, readMoves,
   removeMod, setProps, statusOf,
   switchOff, turnOn, withFilesButton, withToken,
 } from "../model.js";
@@ -103,6 +103,37 @@ test("where was I goes under the spaces, whichever panel shows them", () => {
     assert.deepEqual(propsOf(tree, "where-was-i"), { days: 30 });
   }
   assert.match(addMod({ id: "root", type: "block", content: { mod: "win98" } }, "where-was-i"), /This layout has no/);
+});
+
+test("goals get a button by the tabs and a closed panel beside the terminals, and take both out again", () => {
+  const tree = layout();
+  assert.equal(addMod(tree, "goals"), null);
+  assert.deepEqual(ids(at(tree, "tabs-row")), ["tabs", "goals-toggle"]);
+  assert.deepEqual(ids(at(tree, "body")), ["main", "goals-panel"]);
+  assert.equal(at(tree, "goals-panel").hidden, true);
+  setProps(tree, "goals", { model: "small" });
+  assert.deepEqual(propsOf(tree, "goals"), { role: "toggle", model: "small" });
+  at(tree, "goals-panel").size.px = 500;
+  const before = JSON.stringify(tree), kept = removeMod(tree, "goals");
+  assert.deepEqual(tree, layout());
+  assert.equal(addMod(tree, "goals", kept), null);
+  assert.equal(JSON.stringify(tree), before);
+  // Terminals in a column get a row of their own.
+  const column = () => ({ id: "root", type: "column", children: [{ id: "tabs", type: "block", content: { mod: "tabs" } }, { id: "main", type: "block", content: { tab: "active" } }] });
+  const other = column();
+  assert.equal(addMod(other, "goals"), null);
+  assert.deepEqual([ids(other), ids(at(other, "main-row"))], [["tabs-row", "main-row"], ["main", "goals-panel"]]);
+  removeMod(other, "goals");
+  assert.deepEqual(other, column());
+  // Without tabs nothing is left behind.
+  const bare = { id: "root", type: "row", children: [{ id: "main", type: "block", content: { tab: "active" } }] };
+  assert.match(addMod(bare, "goals"), /no tab bar/);
+  assert.deepEqual(ids(bare), ["main"]);
+});
+
+test("Ollama's address is one without a path", () => {
+  assert.deepEqual(["http://127.0.0.1:11434/", "https://ollama.example.com", "http://[::1]:11434"].map(readAddress), ["http://127.0.0.1:11434", "https://ollama.example.com", "http://[::1]:11434"]);
+  for (const bad of ["127.0.0.1:11434", "ftp://example.com", "http://user:pw@example.com", "http://example.com/x"]) assert.equal(readAddress(bad), null);
 });
 
 test("a mod that needs ujell core brings it along, and holds on to it", () => {

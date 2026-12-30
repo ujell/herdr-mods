@@ -11,6 +11,7 @@ answer whoever needs you, and look at what they changed. And they get a pixel-ar
 | [Quick answer](quick-answer/README.md) | A line at the bottom for each agent that needs you, from every space; click it to answer in its terminal without leaving yours. |
 | [Tabs extended](tabs-extended/README.md) | The tab bar with shortcuts after the last tab, for a terminal and each installed agent; right-click a tab to merge others into it. |
 | [Files extended](files-extended/README.md) | The Files panel with what is new, changed or deleted in every repository of the folder, each file’s changes, and formatted Markdown. |
+| [Goals](goals/README.md) | What you want to get done today, typed as you’d say it, in a panel beside the terminals; a local Ollama model sorts it and says what looks finished. |
 | [Gitea issues](gitea/README.md) | Tab-bar button and read-only dialog for the open issues of the current space’s Gitea repository. |
 | [Office hours](office-hours/README.md) | Pixel-art strip with a room per space and a desk per agent; idle agents walk to a waiting room, and clothes show the model. |
 | [Remote clients](remote-clients/README.md) | Shows on a computer when Herdr on another one is connected to it over SSH, and from where. |
@@ -76,6 +77,16 @@ agent of every project, what you asked it, and what isn't committed yet. Leave y
 a note, put a project away until tomorrow, or click it to continue.
 
 [More about Where was I?](where-was-i/README.md)
+
+## Know what you wanted to do today
+
+![A Herdr window with a Goals button by the tabs and its panel beside the terminal: one goal has an agent working on it, another looks done](docs/goals-window.png)
+
+Type it as you'd say it, and a model on your own computer makes goals of it. When an agent
+stops, it tells you which ones look finished; you tick them off. What is left comes along
+to the next day.
+
+[More about Goals](goals/README.md)
 
 ## Answer without losing your place
 
@@ -197,6 +208,7 @@ layout file by hand instead, each mod's README has its block under Setup.
 | For | You need |
 |---|---|
 | Claude Code's subagents and background commands | [Five hooks in Claude's settings](spaces-extended/README.md#claude-codes-subagents) |
+| Goals from what you type, and what looks finished | [Ollama with a model](goals/README.md#install) |
 | Gitea issues | [Your Gitea host and a token](gitea/README.md) |
 | ujell mod updates | [The folder of your checkout](ujell-mod-updates/README.md) |
 
