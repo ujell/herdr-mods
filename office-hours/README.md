@@ -59,8 +59,8 @@ It follows your sun, your weather and the calendar:
   | nothing | nods off again and again, under an empty battery |
 
   When the quota starts over, they stretch and cheer. Waving for you, being done and
-  waiting on a command always come first. Hover the sticker for each limit and when it
-  resets. A Claude Code or Codex agent that is idle with nothing left puts its head on
+  waiting on a command always come first. The sticker says which limit it shows, `5h` or
+  `wk` for example; hover it for each limit and when it resets. A Claude Code or Codex agent that is idle with nothing left puts its head on
   the desk and walks off under a rain cloud. So does Claude Code when its usage limit
   stopped it: it calls itself blocked then, but there's nothing for you to do. If it still
   waits for you once the limit has reset, or asks you something, it waves as usual.
@@ -276,9 +276,13 @@ give its `context`, a percentage, and what it is `doing`: `read`, `edit`, `run` 
 
 ### Quota
 
-The bar shows the limit with the least left, of Claude's five hours and week for
-example. It comes from the shared `agents.quota` key that ujell core writes, for
-agents on this computer:
+The bar, and how tired they are, follow the limit of a few hours, as Claude's five. A
+longer one, such as the week, takes over once 10% or less of it is left and that is less
+than what the hours have. Without a current reading for the hours, it's the limit with
+the least left. The sticker says which it is: `5h`, `wk` for the week or `mo` for the month.
+
+It comes from the shared `agents.quota` key that ujell core writes, for agents on this
+computer:
 
 | Agent | Whose quota |
 |---|---|

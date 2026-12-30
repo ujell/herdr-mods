@@ -8,15 +8,23 @@ export function ownerOf(a, model) {
   return /^github-copilot\//.test(model) ? "copilot" : null;
 }
 
-// { left, resets, windows } of a quota: the percentage left in the window with the least. A
-// window that has started over since it was read says nothing. Null when none is left to tell.
+const LOW = 10; // percent: from here on a longer window counts, if it has less left than the hours
+
+// { name, left, resets, windows } of a quota: the percentage left in the window that counts. That's
+// the one of hours, as long as no longer one is nearly used up: 40% of a week isn't 40% of five
+// hours. Without one of hours it's the one with the least. A window that has started over since it
+// was read says nothing. Null when none is left to tell.
 export function leftOf(quota, now) {
   const windows = (quota?.windows ?? []).filter((w) => Number.isFinite(w.used) && !(w.resets && w.resets <= now))
     .map((w) => ({ name: w.name, resets: w.resets ?? null, left: Math.max(0, Math.min(100, Math.ceil(100 - w.used))) })); // 0 only when it's all used
   if (!windows.length) return null;
   const least = windows.reduce((a, b) => (b.left < a.left ? b : a));
-  return { left: least.left, resets: least.resets, windows };
+  const { name, left, resets } = least.left <= LOW ? least : windows.find((w) => / hours$/.test(w.name)) ?? least;
+  return { name, left, resets, windows };
 }
+
+// A window's name, short enough for the plate: "5h", "wk", "mo", "3d".
+export const shortName = (name) => ({ week: "wk", month: "mo" })[name] ?? String(name).replace(/^(\d+) ([a-z]).*$/, "$1$2");
 
 // 0 (fresh) to 5 (nothing left).
 const STEPS = [75, 50, 25, 10, 0];

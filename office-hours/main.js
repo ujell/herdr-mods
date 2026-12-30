@@ -17,7 +17,7 @@ import { leftWaiting, outOfQuota, settled, withTasks } from "./claude.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tagLeft } from "./folders.js";
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
-import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, stageOf, startedOver, when } from "./quota.js";
+import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, shortName, stageOf, startedOver, when } from "./quota.js";
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
 import { Troubles } from "./trouble.js";
 import { Waits, long } from "./waits.js";
@@ -1660,7 +1660,8 @@ export default class OfficeRooms extends View {
       else if (a.status === "working" && quota[a.address]?.stage === 5) over.push(this.img("battery-empty", cxU - 9, 3));
     };
     // A small sticker on the desk's front with who provides the agent's model. When it's known
-    // what is left of the quota, the sticker is as wide as the desk and filled that far.
+    // what is left of the quota, the sticker is as wide as the desk and filled that far, and
+    // says of which limit.
     const providerTag = (a, cxU) => {
       const name = providerOf(a);
       if (!name) return div();
@@ -1668,8 +1669,9 @@ export default class OfficeRooms extends View {
       const box = this.box(cxU - 17, DESK_TOP + 4, 34, 7).flex().items_center().justify_center();
       if (q) {
         const w = 32 * S - 2, h = 6 * S - 2; // within the border
-        const text = div().absolute().left(0).top(0).w(w).h(h).px(S).flex().items_center().justify_center()
-          .child(div().text_size(textSize).font_semibold().text_color("#2b2020").whitespace_nowrap().truncate().child(name));
+        const text = div().absolute().left(0).top(0).w(w).h(h).px(1).gap(S - 1).flex().items_center().justify_center() // "anthropic" just fits
+          .child(div().min_w(0).text_size(textSize - 1).font_semibold().text_color("#2b2020").whitespace_nowrap().truncate().child(name))
+          .child(div().flex_none().text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap().child(shortName(q.name)));
         return box.child(div().id(`quota-${a.address}`).relative().w(32 * S).h(6 * S).bg(q.left ? "#ffffff" : "#ffe1dc").border_1().border_color(OUTLINE).rounded(1.5 * S).overflow_hidden()
           .tooltip(`${modelOf(a) || name} · ${quotaTip(q, now)}`)
           .child(div().absolute().left(0).top(0).w(Math.round(w * q.left / 100)).h(h).rounded(S).bg(plateColor(q.left)))

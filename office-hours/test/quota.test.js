@@ -2,15 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ANIMS, SIZE } from "../assets.js";
 import { TICK_MS } from "../frames.js";
-import { BLOCK, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, stageOf, startedOver, when } from "../quota.js";
+import { BLOCK, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, shortName, stageOf, startedOver, when } from "../quota.js";
 import { quotaOwner } from "../../ujell-core/quota.js";
 
 const NOW = new Date(2027, 0, 5, 12, 0).getTime(), HOUR = 3600000;
 const quota = (...windows) => ({ windows: windows.map(([name, used, resets]) => ({ name, used, resets })) });
 
-test("the window with the least left counts, and one that started over doesn't", () => {
+test("the hours count, unless the week is nearly used up", () => {
+  const counts = (hours, week) => {
+    const { name, left } = leftOf(quota(["5 hours", 100 - hours, NOW + HOUR], ["week", 100 - week, NOW + 48 * HOUR]), NOW);
+    return [name, left];
+  };
+  assert.deepEqual(counts(74, 27), ["5 hours", 74]);
+  assert.deepEqual(counts(100, 11), ["5 hours", 100]);
+  assert.deepEqual(counts(100, 10), ["week", 10]);
+  assert.deepEqual(counts(40, 0), ["week", 0]);
+  assert.deepEqual(counts(5, 8), ["5 hours", 5]);
+  assert.equal(leftOf(quota(["week", 60, null], ["3 days", 70, null]), NOW).name, "3 days"); // no hours: the least
+});
+
+test("a short name for each window", () => {
+  assert.deepEqual(["5 hours", "week", "month", "3 days"].map(shortName), ["5h", "wk", "mo", "3d"]);
+});
+
+test("a window that started over doesn't count", () => {
   const q = quota(["5 hours", 26, NOW + HOUR], ["week", 73, NOW + 48 * HOUR]);
-  assert.equal(leftOf(q, NOW).left, 27);
+  assert.equal(leftOf(q, NOW + 2 * HOUR).name, "week");
   assert.equal(leftOf(q, NOW + 49 * HOUR), null);
   assert.equal(leftOf(quota(["5 hours", 99, NOW - 1], ["week", 40, NOW + HOUR]), NOW).left, 60);
   assert.equal(leftOf(quota(["month", 104, null]), NOW).left, 0);
