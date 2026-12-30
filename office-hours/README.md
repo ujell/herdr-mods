@@ -118,7 +118,7 @@ It follows your sun, your weather and the calendar:
 
 ### The whiteboard
 
-In the waiting room hangs a board with today's numbers: turns your agents finished,
+In the waiting room, or [the manager's](#the-manager), hangs a board with today's numbers: turns your agents finished,
 commits, and how long they waited for you, all of them added up. Hover it for each
 space. It starts clean at midnight.
 
@@ -128,6 +128,28 @@ space. It starts clean at midnight.
   also before the office opened. Pulled and amended ones don't count.
 - The board is kept in the shared `office-hours.today` key: numbers, commit ids and the
   ids of spaces and terminals, nothing of what was said or written.
+
+### The manager
+
+![The manager at his desk in a room of his own, with the whiteboard and the cat's bed; below, he stands in a project's room and holds up a sign with a check and a question mark](../docs/office-manager.png)
+
+With the [Goals](../goals/README.md) mod in your layout, the office has a manager who keeps
+an eye on today's goals. He has a room between the hall and the waiting room, and the
+whiteboard and the ginger cat's bed move in with him.
+
+- Mostly he sits at his desk with his clipboard. With no goals for today it is empty, and he
+  scratches his head; with all of them done he has a coffee.
+- While Goals looks at whether a project's goals are finished, he goes to its room and takes
+  notes, at most once every 10 minutes. Otherwise he takes them at his desk.
+- When a goal looks done, he stands in that project's room and holds up a sign until you have
+  ticked it off or said not yet. With several, he does one after the other.
+- When you tick one off, he cheers, and the whiteboard gets a star beside "done"; when the stars
+  don't fit any more, it is one star and a number.
+
+Hover him for what is left today, and click him to open the Goals panel. For a goal without a
+project, or with one that has no room here, he stays at his desk. When the window is too narrow
+for his room, he isn't there, and the board and the bed are in the waiting room. Turn him off in
+the settings panel or with `"manager": false`.
 
 ### Commits, pushes and shared folders
 
@@ -472,7 +494,8 @@ lamp, and `"terminals"` adds racks: `[{ "space": "d1", "name": "npm",
 "running": true }]`. An agent or a rack with `"looking": true` has the cat. A blocked one has `waited` so many minutes; those with the same
 `folder` (and `git`) share it; `stamps` and `ships` show a commit and a parcel all the
 time. `"today"` fills the whiteboard: `{ "done": 12, "commits": 5, "waited": 80 }`
-(minutes). `"connected"` (a number) sets how many computers the
+(minutes). `"goals"` (a list like the one [Goals shares](../goals/README.md#for-other-mods)) brings the
+manager, and `"checking"` names the space whose goals are looked at. `"connected"` (a number) sets how many computers the
 camera sees.
 
 ## The pictures

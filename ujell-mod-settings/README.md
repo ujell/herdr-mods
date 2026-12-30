@@ -13,7 +13,7 @@ shows which ones are ready and which still need something.
 | **Quick answer** | Whether it shows; the height of the terminal it opens. |
 | **Tabs extended** | Whether it takes the place of the tab bar. |
 | **Files extended** | Whether it takes the place of the Files panel; the Files button in the tab bar; whether Markdown opens formatted or as source. |
-| **Office hours** | Whether it shows; location, light, weather, outfits for models, and the decorations: seasons, extras and each festive day. Click a day's name to see it now. |
+| **Office hours** | Whether it shows; location, light, weather, the manager who follows your goals, outfits for models, and the decorations: seasons, extras and each festive day. Click a day's name to see it now. |
 | **Goals** | Whether it shows; whether it says what looks finished; Ollama's model and address. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
 | **ujell mod updates** | Whether it shows; the folder of your checkout. |

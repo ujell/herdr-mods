@@ -197,6 +197,11 @@ Goals keeps what it knows in the shared `goals.today` key, so another mod can sh
 It is only for reading: Goals writes it anew from `goals.md`. Without Goals the key is
 missing, and it is as old as its `day` if Goals was taken out of the layout.
 
+While the model looks at whether a project's goals are finished, `goals.checking` is
+`{ project: "billing-api", at: 1781000000000 }`, `at` being when it began, and `null` otherwise.
+If Herdr was closed meanwhile it can stay, so don't believe one that began minutes ago.
+[Office hours](../office-hours/README.md#the-manager) has a manager who follows both.
+
 ## Verify
 
 Run `node --test` from this folder, and `herdr-app check goals` from the root of the

@@ -553,6 +553,37 @@ def parcel():
 
 # The cable between two desks whose agents work in the same folder: along the floor, up to a
 # desk, and the knot.
+def manager_desk():
+    """The manager's: dark wood, closed to the front, with papers and a cup on it (8 above its top)."""
+    w = 38
+    grid = ["h" * w] + ["t" * w] * 3 + ["T" * w] + ["f" * w] * 4 + ["F" * w] + ["fF" + "f" * (w - 4) + "Ff"] * 3 + ["fF" + "F" * (w - 4) + "Ff"]
+    desk = sprite(grid, {"h": "#b98357", "t": "#a06c44", "T": "#74492d", "f": "#8a5a38", "F": "#6d432a"})
+    im = Image.new("RGBA", (desk.width, desk.height + 8), (0, 0, 0, 0))
+    im.paste(desk, (0, 8))
+    papers = sprite(["w" * 7, "W" * 7, "w" * 7], {"w": "#fffdf5", "W": "#d8d2c4"})
+    cup = sprite(["www.", "wwww", "wwww"], {"w": "#f4f6fa"})
+    im.paste(papers, (1, 5), papers)
+    im.paste(cup, (32, 5), cup)
+    return im
+
+
+def manager_chair():
+    grid = ["...aaaaaaaaaaaa...", "..aaaaaaaaaaaaaa..", ".aaaaaaaaaaaaaaaa."] + ["a" * 18] * 7 + ["A" * 18] * 6
+    return sprite(grid, {"a": "#4f9a8f", "A": "#397a71"})
+
+
+def done_sign():
+    """What the manager holds up when a goal looks done: a check, and a question mark."""
+    w = 15
+    grid = ["w" * w, "wwwwwwwwwwqqqww", "wwwwwwggwwwwwqw", "wwwwwggwwwwwqww", "wggwggwwwwwqwww", "wwgggwwwwwwwwww", "wwwgwwwwwwwqwww", "w" * w] + [".......t......."] * 4
+    return sprite(grid, {"w": "#ffffff", "g": "#3aa05a", "q": "#2f6fd6", "t": "#b07a48"})
+
+
+def goal_star():
+    """On the whiteboard, for each goal you finished today."""
+    return sprite(["..y..", "yyyyy", ".yyy.", ".y.y."], {"y": "#ffcf3a"})
+
+
 def cable(part):
     colors = {"r": "#e8743a", "R": "#b8502a", "k": OUTLINE, "g": "#c4cad4"}
     if part == "floor":
@@ -1371,6 +1402,8 @@ THING_SHEETS = {
     # The other machines' offices each have one of these.
     **{f"s-office-cat-{coat}": tuple(f"office-cat-{coat}-{does}" for does in CAT_DOES) for coat in OFFICE_CATS if coat != "ginger"},
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
+    # Only with Goals.
+    "s-manager": (*(f"manager-{anim}" for anim in C.MANAGER_ANIMATIONS), "manager-desk", "manager-chair", "done-sign", "goal-star"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
     "s-dog": ("dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "dog-sleep"),
@@ -1517,6 +1550,12 @@ def main():
     save_strip("courier-walk", C.frames_for(ident, C.COURIER, "walk"), C.ANIMATIONS["walk"][0], sizes)
     save_anim("courier-idle", C.frames_for(ident, C.COURIER, "idle"), C.ANIMATIONS["idle"][0], sizes)
     save_still("parcel", parcel(), sizes)
+
+    # The manager, who keeps an eye on your goals, and what is in his room.
+    for anim, (ms, _) in C.MANAGER_ANIMATIONS.items():
+        (save_strip if anim == "walk" else save_anim)(f"manager-{anim}", C.manager_frames(anim), ms, sizes)
+    for name, im in (("manager-desk", manager_desk()), ("manager-chair", manager_chair()), ("done-sign", done_sign()), ("goal-star", goal_star())):
+        save_still(name, im, sizes)
     # Blank until the stamp is down.
     down = [p.get("arm_r") for p in C.ANIMATIONS["stamp"][1]].index("stamp_down")
     save_anim("commit-paper", [commit_paper(i > down) for i in range(len(C.ANIMATIONS["stamp"][1]))], C.ANIMATIONS["stamp"][0], sizes)

@@ -20,6 +20,7 @@ const HINTS = "goals.hints";
 const RUNG = "goals.rung"; // title -> the time it rang for
 const GREETED = "goals.greeted"; // the last day whose look back you closed
 const TODAY = "goals.today"; // the goals for the button and for other mods, see forOthers() and the README
+const CHECKING = "goals.checking"; // { project, at } while the model looks at its goals, for other mods
 const PANEL = "goals-panel"; // the layout node the button shows and hides
 const LOOK_MS = 5000;
 const CHECK_GAP_MS = 20000; // between two looks at whether goals are finished
@@ -338,11 +339,13 @@ export default class Goals extends View {
         // The same evidence isn't judged twice, and a closed issue needs no judging.
         const asked = goals.filter((g) => (git.length || said.length || own[g.title]?.length) && hints[g.title]?.seen !== seen(g) && !(hints[g.title]?.issue && hints[g.title].finished && !hints[g.title].no));
         if (!asked.length) return;
+        setShared(CHECKING, { project: name, at: Date.now() });
         cx.notify();
         const verdicts = readVerdicts(await this.ask(cx, askFinished(asked, { name, git, said, own }), VERDICTS), asked);
         this.hint(Object.fromEntries(verdicts.map((v) => [v.title, { seen: seen(asked.find((g) => g.title === v.title)), finished: v.finished, why: v.why, no: false }])));
       } catch { /* No model, no suggestions: the box says so when you type. */ } finally {
         this.checking = null;
+        if (shared(CHECKING)) setShared(CHECKING, null);
         this.checkedAt = Date.now();
         cx.notify();
       }

@@ -236,7 +236,9 @@ test("empty props go, unknown ones stay", () => {
   assert.deepEqual(propsOf(tree, "office-hours"), { demo: { only: true } });
   setProps(tree, "office-hours", { demo: {} });
   assert.deepEqual(blockOf(tree, "office-hours").content, { mod: "office-hours" });
-  setProps(tree, "office-hours", { border: false });
+  setProps(tree, "office-hours", { border: false, manager: false });
+  assert.deepEqual(propsOf(tree, "office-hours"), { border: false, manager: false });
+  setProps(tree, "office-hours", { manager: null });
   assert.deepEqual(propsOf(tree, "office-hours"), { border: false });
   assert.match(setProps(tree, "gitea", { hosts: ["a"] }), /Turn the mod on/);
 });

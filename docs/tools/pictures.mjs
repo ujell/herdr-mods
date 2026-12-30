@@ -417,6 +417,20 @@ SCENES["office-work"] = async () => {
   v.ticks = 12; // The page goes over.
   return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
 };
+// The manager with Goals: at his desk, and in a room where a goal looks done.
+SCENES["office-manager"] = async () => {
+  const goal = (title, done, looksDone = null) => ({ title, project: "storefront", list: "today", at: null, done, looksDone, steps: [] });
+  const strips = [];
+  for (const looks of [null, "Merged, and the tests pass"]) {
+    H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+    const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee"], today: { done: 7, commits: 3, waited: 20 },
+      goals: [goal("Fix the cart", true), goal("Load test", true), goal("Dark mode", false, looks)], spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }],
+      agents: [["d1", "working"], ["d1", "working"], ["d2", "working"]].map(([space, status]) => ({ space, status, model: "claude", app: "claude-code", age: 20 })) } });
+    v.size = { width: 860, height: 160 };
+    strips.push(frame(v.render(cx).html(), 860, 160, "border:0;border-radius:9px"));
+  }
+  return page(`<div style="display:flex;flex-direction:column;gap:12px">${strips.join("")}</div>`, 860, 332);
+};
 for (const [name, w, props, demo = {}] of [
   ["office-hours", 1500, { sky: "day" }],
   ["office-hours-night", 1500, { sky: "night", decorationsShow: "summer" }],

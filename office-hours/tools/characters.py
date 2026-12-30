@@ -1058,6 +1058,71 @@ COURIER = {
 }
 COURIER_CAP = {"rows": EXTRAS["cap"]["rows"], "colors": {"a": "#3f8f6a", "A": "#2f7052", "n": "#ffe08a"}}
 
+# The manager's, who keeps an eye on your goals: a navy blazer, a white shirt and a red tie. In
+# the hand a clipboard: its clip, what is written on it, and a tick.
+MANAGER = {
+    "label": "Manager",
+    "colors": {"c": "#34436b", "C": "#263253", "y": "#fdfdfb", "z": "#d8483e", "p": "#565d70", "b": "#3a2a26",
+               "3": "#b07a48", "%": "#aeb6c4", "~": "#8a93a5", "+": "#3aa05a"},
+    "rows": {0: ".......cyyyyyyc.......",
+             1: ".......Ccyzzyc........",
+             2: "........CczzcC........",
+             3: ".........CzzC.........",
+             4: "..........CC..........",
+             5: "..........%..........."},
+}
+MANAGER_IS = ("swept", "silver", "tan", [("glasses", 0)])
+
+
+def clipboard(lines, up=False):
+    """The arm with the clipboard, held at the side; up: before the chest, for behind a desk."""
+    grid = ["..c.....", ".cC%%...", "33%%%%33", "37777773", lines[0], "37777773", lines[1], "37777773", lines[2], "33ss3333"]
+    if not up:
+        return (grid, -1, 0)
+    return (["." * 8, "...%%..."] + grid[2:], -1, -3)
+
+
+_TODO = ("377~~~73", "377~~773", "377~~~73")
+_ONE, _TWO = (("3+7~~~73",) + _TODO[1:]), ("3+7~~~73", "3+7~~773", _TODO[2])
+for _name, _lines in (("list", _ONE), ("list2", _TWO), ("list_empty", ("37777773",) * 3)):
+    ARMS[_name], ARMS[f"{_name}_up"] = clipboard(_lines), clipboard(_lines, up=True)
+# The other hand with a pencil, at the list.
+ARMS["note"] = ([".c.......", "cC.......", "cCccccs8.", "..CCCCss8"], 0, 1)
+ARMS["note2"] = ([".c.......", "cC.......", "cCcccs8..", "..CCCss8."], 0, 2)
+
+
+def _times(*parts):
+    return [pose for n, pose in parts for _ in range(n)]
+
+
+_DESK, _SIDE = {"arm_l": "list_up"}, {"arm_l": "list2"}
+_BLANK, _CUP = {"arm_l": "list_empty_up"}, {"arm_l": "cup"}
+_NOTES = [{"arm_r": "note", "face": "line_l"}, {"arm_r": "note2", "face": "line_l"}]
+# He is there all day, so at his desk he hardly moves: a blink, and a look at the list twice a
+# minute. (The first five are at the desk, where only what is above it shows.)
+MANAGER_ANIMATIONS = {
+    "idle": (500, _times((14, _DESK), (1, {**_DESK, "face": "blink"}), (15, _DESK), (2, {**_DESK, "face": "line_l"}),
+                         (2, {**_DESK, "face": "line_r"}), (12, _DESK), (1, {**_DESK, "face": "blink"}), (13, _DESK))),
+    # Goals looks at something, and he takes notes.
+    "notes": (500, [{**p, "arm_l": "list_up"} for p in _NOTES * 3] + _times((5, {**_DESK, "face": "line_l"}), (3, _DESK))),
+    # No goals for today; all of them done.
+    "empty": (500, _times((12, _BLANK), (4, {**_BLANK, "face": "line_l"}), (10, _BLANK)) + [{**_BLANK, "arm_r": "scratch"}, {**_BLANK, "arm_r": "scratch2"}] * 2
+              + _times((9, _BLANK), (1, {**_BLANK, "face": "blink"}))),
+    "sip": (500, _times((16, _CUP), (1, {**_CUP, "face": "blink"}), (12, _CUP), (4, {"arm_l": "cup_up", "face": "sip"}), (7, _CUP))),
+    "cheer": ANIMATIONS["cheer"],
+    # In a room: a look around, and notes; or the sign held up (build-assets.py has it).
+    "look": (500, _times((2, {**_SIDE, "head": (-1, 0)}), (1, {"arm_l": "list", "face": "line_l"})) + [{**p, "arm_l": "list2"} for p in _NOTES * 2]
+             + _times((2, {**_SIDE, "head": (1, 0)}), (1, {**_SIDE, "face": "blink"}))),
+    "sign": (500, _times((11, {**_SIDE, "arm_r": "up"}), (1, {**_SIDE, "arm_r": "up", "face": "blink"}))),
+    "walk": (120, [{**p, "arm_l": "list2"} for p in ANIMATIONS["walk"][1]]),
+}
+
+
+def manager_frames(animation):
+    identity = make_identity(*MANAGER_IS)
+    colors = {**BASE_COLORS, **identity["colors"], **MANAGER["colors"]}
+    return [render(compose(identity, MANAGER, pose), colors) for pose in MANAGER_ANIMATIONS[animation][1]]
+
 # ---------------------------------------------------------------- drawing
 
 
