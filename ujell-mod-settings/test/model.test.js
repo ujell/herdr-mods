@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
-  MOVE_MS, addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, pathTo, propsOf, readAddress, readDecorations, readHost, readKey, readLocation, readMoves,
+  MOVE_MS, addMod, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, pathTo, propsOf, readAddress, readRepoAddress, readDecorations, readHost, readKey, readLocation, readMoves,
   removeMod, setProps, statusOf,
   switchOff, turnOn, withFilesButton, withToken,
 } from "../model.js";
@@ -133,6 +133,8 @@ test("goals get a button by the tabs and a closed panel beside the terminals, an
 
 test("Ollama's address is one without a path", () => {
   assert.deepEqual(["http://127.0.0.1:11434/", "https://ollama.example.com", "http://[::1]:11434"].map(readAddress), ["http://127.0.0.1:11434", "https://ollama.example.com", "http://[::1]:11434"]);
+  assert.deepEqual([" git@git.example.com:alice/goals.git ", "https://git.example.com/alice/goals", "ssh://git@git.example.com:2222/alice/goals"].map(readRepoAddress), ["git@git.example.com:alice/goals.git", "https://git.example.com/alice/goals", "ssh://git@git.example.com:2222/alice/goals"]);
+  for (const bad of ["https://alice:pw@git.example.com/a/b", "--upload-pack=x", "ssh://-oProxyCommand=x", "ext::sh -c x", "goals", ""]) assert.equal(readRepoAddress(bad), null);
   for (const bad of ["127.0.0.1:11434", "ftp://example.com", "http://user:pw@example.com", "http://example.com/x"]) assert.equal(readAddress(bad), null);
 });
 

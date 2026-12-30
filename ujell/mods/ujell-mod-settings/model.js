@@ -265,6 +265,12 @@ export function readAddress(text) {
   return /^https?:\/\/(?:[a-z0-9]([a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:]+\])(:\d{1,5})?$/i.test(address) ? address : null;
 }
 
+// The address of a git repository, over ssh or https and without a password in it, or null.
+export function readRepoAddress(text) {
+  const address = String(text).trim();
+  return /^(?:https:\/\/[^\s@]+|ssh:\/\/[^\s-][^\s]*|[\w.][\w.-]*@[\w.][\w.-]*:[^\s]+)$/.test(address) ? address : null;
+}
+
 // { location } (undefined when both are empty), or { error }.
 export function readLocation(lat, lon) {
   const [a, b] = [lat, lon].map((s) => String(s).trim().replace(",", "."));

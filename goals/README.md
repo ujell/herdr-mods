@@ -73,6 +73,34 @@ Other agents need the same in their own settings: a local (stdio) server with th
 `node` and the full path of `mcp.mjs`. Only agents on the computer Herdr runs on can
 suggest goals, not those on other machines.
 
+## The same goals on several computers
+
+Give each computer the address of the same private git repository, in
+[ujell mod settings](../ujell-mod-settings/README.md) or as `sync` in the button's `props`:
+
+```json
+"sync": "git@git.example.com:alice/goals.git"
+```
+
+An empty repository is best. git has to be able to log in there without asking, so try
+`git ls-remote git@git.example.com:alice/goals.git` in a terminal first. A password in the
+address isn't accepted.
+
+- What you change goes there after about ten seconds, and what others changed comes within a
+  minute. Without a connection you go on as usual; the panel says "Not synced", and why when
+  you point at it.
+- Changes on both sides are merged goal by goal. A goal that you ticked off or removed on one
+  computer stays so. Lists that never met before are put together.
+- "Looks done" and "Not yet" go along, so you answer once.
+- A goal's folder stays on its computer. Projects are matched by name, so name your spaces the
+  same.
+- What agents suggested waits only on the computer where they did. A time rings on every
+  computer with Herdr open, unless the goal is ticked off by then.
+
+Whoever can read the repository, such as the server's administrators, can read your goals,
+their links and what shows that they are done. Its history also keeps those you removed. The
+commits are made as "Goals", without your name, but the server knows who pushed them.
+
 ## What it reads, and where that goes
 
 To see whether goals of a project are finished, it reads git's log of what was
@@ -117,6 +145,7 @@ What is needed:
 | The panel | Herdr 0.1.21 or newer, and a layout that shows it |
 | Goals from what you type, and "Looks done" | [Ollama](https://ollama.com) running, with a model. Without it, each line you type becomes a goal as it is, and an indented one a step |
 | What was committed and merged | `git` on the PATH of the machine the project is on |
+| The same goals on several computers | A [private git repository](#the-same-goals-on-several-computers), and `git` that can log in to it, on each of them. Without it, each has its own |
 | Goals from agents | [Node](https://nodejs.org) 20 or newer, and `mcp.mjs` [added to each agent](#let-agents-suggest-goals), on the computer Herdr runs on. Without it, only you add goals |
 | Seeing that a Gitea issue was closed | The [Gitea](../gitea/README.md) button with your host and `GITEA_TOKEN`, and `curl` on the PATH. Without it, such a goal is judged like the others |
 
@@ -170,6 +199,7 @@ into the button's `props`, and hold for the panel too:
 | `model` | The Ollama model, such as `"qwen4"`; without it, the first one that runs on your computer |
 | `host` | Where Ollama is, if not at `http://127.0.0.1:11434` |
 | `suggest` | `false`: never look whether goals are finished |
+| `sync` | A private git repository that [keeps the goals the same on several computers](#the-same-goals-on-several-computers) |
 
 ## For other mods
 

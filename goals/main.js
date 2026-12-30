@@ -10,13 +10,18 @@
 // the agents and rings; without a button the panel does.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
-import { readdir, unlink } from "fs/promises";
+import { readdir, unlink, writeFile } from "fs/promises";
 import { agents, appHome, checking, exec, hc, home, knownAgents, layout, notify, playSound, props, readTextFile, run, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
 import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, forOthers, format, gitDid, goalsOf, issueOf, lastLines, linkIn, lookBack, open, parse, parseToken, plainChanges, readChanges, readSuggestion, readVerdicts, same, sayChange, sayTime, tidy, today, undoOf } from "./model.js";
 import { HOST, ollama } from "./ollama.js";
+import { isRepo, mergeHints, sync } from "./sync.js";
 
-// title -> { seen: the evidence it's about, finished, why, no: you said not yet, issue: when its issue was closed }
+// title -> { finished, why, no: you said not yet, issue: when its issue was closed, at: when that was
+// found, by: the computer that found it }. The same on all computers that sync.
 const HINTS = "goals.hints";
+const SEEN = "goals.seen"; // title -> the evidence that was judged, on this computer
+const COMPUTER = "goals.computer"; // what tells this computer from others; it is random
+const SYNC = "goals.sync"; // { error } of the last sync, or null
 const RUNG = "goals.rung"; // title -> the time it rang for
 const GREETED = "goals.greeted"; // the last day whose look back you closed
 const TODAY = "goals.today"; // the goals for the button and for other mods, see forOthers() and the README
@@ -26,6 +31,8 @@ const LOOK_MS = 5000;
 const CHECK_GAP_MS = 20000; // between two looks at whether goals are finished
 const ASK_MS = 120000; // loading a large model takes a while
 const ISSUE_MS = 5 * 60000; // between two looks at whether issues are closed
+const SYNC_MS = 60000; // how often it looks for what other computers changed
+const SYNC_SOON_MS = 10000; // and after a change here
 const UNDO_MS = 10000;
 const LATE_MS = 10 * 60000;
 // What a stored color name looks like, as on the Spaces panel's avatars.
@@ -69,6 +76,9 @@ export default class Goals extends View {
     this.inbox = []; // what agents suggested: { file, from, changes, all: also those you left out }
     this.gone = new Set(); // files you have answered
     this.issuesAt = 0;
+    this.syncing = false;
+    this.syncedAt = 0;
+    this.synced = null; // what was here after the last sync
     this.removed = null; // what brings back what you removed last
     this.over = this.overStep = null; // what the pointer is on
     this.checking = null; // the project being looked at
@@ -93,6 +103,7 @@ export default class Goals extends View {
       this.ring(cx);
       this.look(cx);
       this.issues(cx);
+      this.sync(cx);
     });
   }
 
@@ -294,9 +305,49 @@ export default class Goals extends View {
 
   // Adds to what is known of goals, and forgets those that aren't open any more.
   hint(news) {
-    const hints = shared(HINTS) ?? {};
-    setShared(HINTS, Object.fromEntries(open(this.doc).filter((g) => hints[g.title] || news[g.title]).map((g) => [g.title, { ...hints[g.title], ...news[g.title] }])));
+    const hints = shared(HINTS) ?? {}, stamp = { at: Date.now(), by: this.computer() };
+    // Still not finished is no news, whatever the reason is called this time.
+    const still = (h, n) => h && (same({ ...h, ...n }, h) || (!h.finished && !h.no && !h.issue && n.finished === false));
+    const known = (h, n) => (!n || still(h, n) ? h : { ...h, ...n, ...stamp });
+    const next = Object.fromEntries(open(this.doc).filter((g) => hints[g.title] || news[g.title]).map((g) => [g.title, known(hints[g.title], news[g.title])]));
+    if (!same(next, hints)) setShared(HINTS, next);
     this.tell();
+  }
+
+  computer() {
+    if (!shared(COMPUTER)) setShared(COMPUTER, Math.random().toString(36).slice(2, 10));
+    return shared(COMPUTER);
+  }
+
+  // Brings the goals together with those in your repository, if you named one.
+  sync(cx) {
+    const url = options().sync;
+    if (!url || this.syncing || !this.loaded || this.error) return;
+    const mark = (text) => hash(JSON.stringify([url, text, shared(HINTS) ?? {}]));
+    const failed = Boolean(shared(SYNC)?.error), wait = !failed && this.synced !== mark(this.text) ? SYNC_SOON_MS : SYNC_MS;
+    if (Date.now() - this.syncedAt < wait) return;
+    this.syncing = true;
+    cx.spawn(async (cx) => {
+      let error = null;
+      try {
+        if (!isRepo(url)) throw new Error("The address of the repository isn't one that git can use");
+        const { text, hints } = await sync({
+          url, dir: `${appHome()}/goals-sync/${hash(url)}`,
+          io: { git: (args) => exec("git", args, { timeout: 60000 }).catch(() => { throw new Error("git isn't installed"); }), read: (path) => readTextFile(path), write: (path, said) => writeFile(path, said) },
+          mine: { read: async () => ({ text: await readTextFile(this.path()), hints: shared(HINTS) ?? {} }), write: (said, expected) => writeTextFile(this.path(), said, expected) },
+        });
+        // What you clicked meanwhile is newer.
+        const next = mergeHints(shared(HINTS) ?? {}, hints, text);
+        if (!same(next, shared(HINTS) ?? {})) setShared(HINTS, next);
+        this.synced = mark(text);
+      } catch (e) { error = e.message; }
+      this.syncing = false;
+      this.syncedAt = Date.now();
+      if ((shared(SYNC)?.error ?? null) !== error) setShared(SYNC, error ? { error } : null);
+      this.load(cx);
+      this.tell();
+      cx.notify();
+    });
   }
 
   // A goal whose Gitea issue was closed looks done; that needs no model.
@@ -335,14 +386,18 @@ export default class Goals extends View {
         // A goal can have a folder of its own on this computer, such as another worktree.
         for (const g of goals) if (g.folder && !(space && !space.machine && g.folder === space.folder)) own[g.title] = await gitIn(g.folder, null, [g]);
         const said = [...this.said.values()].filter((s) => s.project === name).slice(-4);
-        const hints = shared(HINTS) ?? {}, seen = (g) => hash(JSON.stringify([git, said, ...(own[g.title]?.length ? [own[g.title]] : [])]));
+        const hints = shared(HINTS) ?? {}, judged = shared(SEEN) ?? {}, seen = (g) => hash(JSON.stringify([git, said, ...(own[g.title]?.length ? [own[g.title]] : [])]));
         // The same evidence isn't judged twice, and a closed issue needs no judging.
-        const asked = goals.filter((g) => (git.length || said.length || own[g.title]?.length) && hints[g.title]?.seen !== seen(g) && !(hints[g.title]?.issue && hints[g.title].finished && !hints[g.title].no));
+        const asked = goals.filter((g) => (git.length || said.length || own[g.title]?.length) && judged[g.title] !== seen(g) && !(hints[g.title]?.issue && hints[g.title].finished && !hints[g.title].no));
         if (!asked.length) return;
         setShared(CHECKING, { project: name, at: Date.now() });
         cx.notify();
         const verdicts = readVerdicts(await this.ask(cx, askFinished(asked, { name, git, said, own }), VERDICTS), asked);
-        this.hint(Object.fromEntries(verdicts.map((v) => [v.title, { seen: seen(asked.find((g) => g.title === v.title)), finished: v.finished, why: v.why, no: false }])));
+        const titles = new Set(open(this.doc).map((g) => g.title));
+        setShared(SEEN, { ...Object.fromEntries(Object.entries(shared(SEEN) ?? {}).filter(([title]) => titles.has(title))), ...Object.fromEntries(verdicts.map((v) => [v.title, seen(asked.find((g) => g.title === v.title))])) });
+        // That nothing shows it here says nothing against what another computer found.
+        const elsewhere = (h) => h?.finished && h.by && h.by !== this.computer();
+        this.hint(Object.fromEntries(verdicts.filter((v) => v.finished || !elsewhere((shared(HINTS) ?? {})[v.title])).map((v) => [v.title, { finished: v.finished, why: v.why, no: false }])));
       } catch { /* No model, no suggestions: the box says so when you type. */ } finally {
         this.checking = null;
         if (shared(CHECKING)) setShared(CHECKING, null);
@@ -399,9 +454,7 @@ export default class Goals extends View {
   }
 
   notYet(goal, cx) {
-    const hints = shared(HINTS) ?? {};
-    setShared(HINTS, { ...hints, [goal.title]: { ...hints[goal.title], no: true } });
-    this.tell();
+    this.hint({ [goal.title]: { no: true } });
     cx.notify();
   }
 
@@ -606,6 +659,7 @@ export default class Goals extends View {
     return v_flex().id("goals").size_full().min_h(0)
       .child(h_flex().w_full().h(30).flex_none().pl(16).pr(14).gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(this.error ?? "Goals"))
+        .when(Boolean(options().sync && shared(SYNC)?.error), (el) => el.child(div().id("goals-sync").flex_none().text_color(t.working).tooltip(shared(SYNC)?.error ?? "").child("Not synced")))
         .when(Boolean(this.checking), (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.dim).spin(900)))
         .when(now_.length + done.length > 0, (el) => el.child(`${done.length}/${now_.length + done.length}`)))
       // At the top, as Herdr's notifications cover the bottom; the list can scroll clear of them.

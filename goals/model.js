@@ -87,7 +87,7 @@ export const format = (doc) => `${doc.flatMap((s) => s.lines.map((l) => (typeof 
 export const goalsOf = (doc, list) => doc.filter((s) => s.list === list).flatMap((s) => s.lines.filter((l) => typeof l !== "string"));
 export const open = (doc) => [...goalsOf(doc, "today"), ...goalsOf(doc, "whenever")];
 
-function put(doc, list, goal) {
+export function put(doc, list, goal) {
   const lines = doc.find((s) => s.list === list).lines;
   let at = lines.length;
   while (at > 0 && lines[at - 1] === "") at--; // before the blank lines at its end

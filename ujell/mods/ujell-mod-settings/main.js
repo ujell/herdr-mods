@@ -12,7 +12,7 @@ import {
 } from "herdr";
 import {
   CORE, MODS, MOVE_MS, NEEDS_CORE, REPLACES, USES_CORE, bindKey, blockOf, hasFilesButton, hasToken, keepsOn, keyOf, partAt, propsOf, readDecorations,
-  readAddress, readHost, readLocation, readMoves, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
+  readAddress, readRepoAddress, readHost, readLocation, readMoves, removeMod, setProps, statusOf, switchOff, turnOn, wantsCore, withFilesButton, withToken,
 } from "./model.js";
 
 const WELCOMED = "ujell-mod-settings.welcomed", KEPT = "ujell-mod-settings.kept";
@@ -287,6 +287,14 @@ export default class ModSettings extends View {
       }
       this.setProp("goals", { host }, cx, "goals-host");
     }, prop("goals", (p) => p.host));
+    this.field("goals-sync", "git@git.example.com:alice/goals.git", (text, cx) => {
+      const sync = text.trim() ? readRepoAddress(text) : "";
+      if (sync === null) {
+        this.errors["goals-sync"] = "Write it like git@git.example.com:alice/goals.git, without a password.";
+        return cx.notify();
+      }
+      this.setProp("goals", { sync }, cx, "goals-sync");
+    }, prop("goals", (p) => p.sync));
     this.field("address", "192.0.2.10", (_t, cx) => this.addName(cx));
     this.field("name", "laptop", (_t, cx) => this.addName(cx));
     for (const s of SHORTCUTS) {
@@ -615,6 +623,9 @@ export default class ModSettings extends View {
         this.row(t, "Model", "Its name in Ollama. Empty: the first one that runs on your computer.", this.input(t, "goals-model", 220), this.errors["goals-model"]),
         this.row(t, "Address", "Empty: Ollama on this computer.", this.input(t, "goals-host", 220), this.errors["goals-host"]),
       ], "What you type, your goals, what git did and the last lines of agents' terminals go to this address and model, nowhere else. Without Ollama it is a plain list. Agents can suggest goals too, once you add the MCP server that the Goals README describes."),
+      this.group(t, "Several computers", [
+        this.row(t, "Git repository", "A private one of yours. Set the same on each computer.", this.input(t, "goals-sync", 300), this.errors["goals-sync"]),
+      ], "Keeps your goals the same on all of them. git has to be able to log in there without asking. Whoever can read the repository can read your goals."),
     ];
   }
 

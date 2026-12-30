@@ -14,7 +14,7 @@ shows which ones are ready and which still need something.
 | **Tabs extended** | Whether it takes the place of the tab bar. |
 | **Files extended** | Whether it takes the place of the Files panel; the Files button in the tab bar; whether Markdown opens formatted or as source. |
 | **Office hours** | Whether it shows; location, light, weather, the manager who follows your goals, outfits for models, and the decorations: seasons, extras and each festive day. Click a day's name to see it now. |
-| **Goals** | Whether it shows; whether it says what looks finished; Ollama's model and address. |
+| **Goals** | Whether it shows; whether it says what looks finished; Ollama's model and address; the private git repository that keeps them the same on several computers. |
 | **Gitea issues** | Whether it shows; the Gitea hosts and the token. |
 | **ujell mod updates** | Whether it shows; the folder of your checkout. |
 | **Remote clients** | Whether it shows; names for addresses, and the line along its top. |
