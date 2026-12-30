@@ -6,6 +6,7 @@ export const TODAY_GOALS = "goals.today", CHECKING = "goals.checking";
 export const LOOK_EVERY = 10 * 60000; // he goes to see what Goals looks at no more often than this,
 export const LOOK_MS = 8000;          // and is away at least so long, with the walk there
 export const CHEER_MS = 2500;
+export const STEP_MS = 3000;          // ticking a step off and nodding, once through "manager-nod"
 const CHECK_MAX = 5 * 60000;          // a check that began longer ago was cut off
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -22,13 +23,14 @@ export const hasGoals = (tree) => Boolean(find(tree, (n) => n.content?.mod === "
 // Goals' panel, when it's there and closed.
 export const closedPanel = (tree) => find(tree, (n) => n.id === "goals-panel" && n.hidden === true)?.id ?? null;
 
-// { known, day, today, done, looks }: today's goals, how many of them are done, and all those that
-// look done. Not `known` when what Goals shared is from another day, or nothing yet.
+// { known, day, today, done, looks, steps }: today's goals, how many of them are done, all those
+// that look done, and how many steps each open goal has done (by title). Not `known` when what Goals shared is from another day, or nothing yet.
 export function readGoals(value, now) {
   const day = goalsDay(now), known = value?.day === day && Array.isArray(value.goals);
   const goals = known ? value.goals.filter((g) => g && typeof g.title === "string") : [];
   const today = goals.filter((g) => g.list === "today" || g.done);
-  return { known, day, today, done: today.filter((g) => g.done).length, looks: goals.filter((g) => !g.done && g.looksDone) };
+  const steps = new Map(goals.filter((g) => !g.done).map((g) => [g.title, (g.steps ?? []).filter((s) => s.done).length]));
+  return { known, day, today, done: today.filter((g) => g.done).length, looks: goals.filter((g) => !g.done && g.looksDone), steps };
 }
 
 // The project whose goals Goals looks at right now, or null.
@@ -39,15 +41,18 @@ export class Rounds {
   asks = null;     // the title of the goal he holds the sign up for
   visit = null;    // { project, until }: seeing what Goals looks at
   last = -Infinity; // when he last went to see that
-  seen = null;     // { day, done }: what was finished at the last call
+  seen = null;     // { day, done, steps }: what was finished at the last call
   cheers = 0;      // until when he does
+  nods = 0;        // the same, for a step
 
-  // `rooms`: the projects with a room here, a Set. Gives { does: "cheer" }, { does: "sign", goal,
-  // project }, { does: "look", project } or { does: "home" }; `project` null: from his desk.
+  // `rooms`: the projects with a room here, a Set. Gives { does: "cheer" } or { does: "nod" }, both
+  // where he is, { does: "sign", goal, project }, { does: "look", project } or { does: "home" };
+  // `project` null: from his desk.
   duty(goals, checking, rooms, now) {
     if (goals.known) {
       if (this.seen?.day === goals.day && goals.done > this.seen.done) this.cheers = now + CHEER_MS;
-      this.seen = { day: goals.day, done: goals.done };
+      if ([...goals.steps].some(([title, n]) => n > (this.seen?.steps.get(title) ?? n))) this.nods = now + STEP_MS;
+      this.seen = { day: goals.day, done: goals.done, steps: goals.steps };
     }
     if (now < this.cheers) return { does: "cheer" };
     // One goal after the other: he stays with one until you have answered.
@@ -57,6 +62,7 @@ export class Rounds {
       this.visit = null;
       return { does: "sign", goal, project: rooms.has(goal.project) ? goal.project : null };
     }
+    if (now < this.nods) return { does: "nod" };
     if (this.visit && (!rooms.has(this.visit.project) || (this.visit.project !== checking && now >= this.visit.until))) this.visit = null;
     if (!this.visit && checking && rooms.has(checking) && now - this.last >= LOOK_EVERY) {
       this.visit = { project: checking, until: now + LOOK_MS };
@@ -67,7 +73,7 @@ export class Rounds {
 
   // How long until he does something else by himself, in ms, or null.
   due(now) {
-    const next = [this.cheers, this.visit?.until ?? 0].filter((t) => t > now);
+    const next = [this.cheers, this.nods, this.visit?.until ?? 0].filter((t) => t > now);
     return next.length ? Math.min(...next) - now : null;
   }
 }

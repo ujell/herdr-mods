@@ -1105,6 +1105,8 @@ MANAGER_ANIMATIONS = {
                          (2, {**_DESK, "face": "line_r"}), (12, _DESK), (1, {**_DESK, "face": "blink"}), (13, _DESK))),
     # Goals looks at something, and he takes notes.
     "notes": (500, [{**p, "arm_l": "list_up"} for p in _NOTES * 3] + _times((5, {**_DESK, "face": "line_l"}), (3, _DESK))),
+    # You ticked off a step: so does he, and nods. As long as STEP_MS in manager.js.
+    "nod": (500, [{**p, "arm_l": "list_up"} for p in _NOTES] + [{"arm_l": "list2_up"}, {"arm_l": "list2_up", "head": (0, 1)}] * 2),
     # No goals for today; all of them done.
     "empty": (500, _times((12, _BLANK), (4, {**_BLANK, "face": "line_l"}), (10, _BLANK)) + [{**_BLANK, "arm_r": "scratch"}, {**_BLANK, "arm_r": "scratch2"}] * 2
               + _times((9, _BLANK), (1, {**_BLANK, "face": "blink"}))),

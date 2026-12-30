@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ANIMS, SIZE, STRIPS } from "../assets.js";
 import { frameAt, partOf } from "../frames.js";
-import { CHEER_MS, LOOK_EVERY, LOOK_MS, Rounds, checkingNow, closedPanel, goalsDay, hasGoals, managerTip, poseOf, readGoals, starsFor } from "../manager.js";
+import { CHEER_MS, LOOK_EVERY, LOOK_MS, Rounds, STEP_MS, checkingNow, closedPanel, goalsDay, hasGoals, managerTip, poseOf, readGoals, starsFor } from "../manager.js";
 import { forOthers, parse, today } from "../../goals/model.js";
 
 const NOW = new Date(2027, 0, 5, 12, 0).getTime(), DAY = goalsDay(NOW), HERE = new Set(["shop", "api"]);
@@ -66,6 +66,20 @@ test("cheers when you finish one, but not for what was finished before or at a n
   assert.equal(r.duty(read(a, b), null, HERE, NOW + 5000).does, "home"); // taken back
   const next = NOW + 24 * 3600000;
   assert.equal(r.duty(readGoals({ day: goalsDay(next), goals: [a, { ...b, done: true }] }, next), null, HERE, next).does, "home");
+});
+
+test("nods when you tick a step off, but not when you take it back or for a goal that is new", () => {
+  const steps = (...done) => ({ steps: done.map((d, i) => ({ title: `${i}`, done: d })) });
+  const r = new Rounds(), does = (at, ...goals) => r.duty(read(...goals), null, HERE, at).does;
+  assert.equal(does(NOW, goal("a", steps(true, false))), "home");
+  assert.equal(does(NOW, goal("a", steps(true, true))), "nod");
+  assert.equal(r.due(NOW), STEP_MS);
+  assert.equal(does(NOW + STEP_MS, goal("a", steps(true, true))), "home");
+  assert.equal(does(NOW + STEP_MS, goal("a", steps(false, true)), goal("b", steps(true))), "home");
+  assert.equal(does(NOW + STEP_MS, goal("a", { ...steps(true, true), looksDone: "Merged" }), goal("b", steps(true))), "sign"); // he keeps it up
+  assert.equal(does(NOW + STEP_MS, goal("a", { ...steps(true, true), done: true }), goal("b", steps(true))), "cheer");
+  const [order, ms] = ANIMS["manager-nod"]; // all of it is seen, whenever it begins
+  assert.equal(order.length * ms, STEP_MS);
 });
 
 test("what he does at his desk", () => {

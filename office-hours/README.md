@@ -144,7 +144,8 @@ whiteboard and the ginger cat's bed move in with him.
 - When a goal looks done, he stands in that project's room and holds up a sign until you have
   ticked it off or said not yet. With several, he does one after the other.
 - When you tick one off, he cheers, and the whiteboard gets a star beside "done"; when the stars
-  don't fit any more, it is one star and a number.
+  don't fit any more, it is one star and a number. For a step of a goal he makes a tick on his
+  clipboard and nods, unless he is holding up the sign.
 
 Hover him for what is left today, and click him to open the Goals panel. For a goal without a
 project, or with one that has no room here, he stays at his desk. When the window is too narrow

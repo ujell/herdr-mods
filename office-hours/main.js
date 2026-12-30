@@ -1984,7 +1984,7 @@ export default class OfficeRooms extends View {
         this.dutyAt = now + due + 20;
         cx.timer.after(due + 20, (cx) => cx.notify());
       }
-      const want = duty.does === "cheer" ? m.place : duty.project ? roomOf.get(duty.project).space.id : null;
+      const want = duty.does === "cheer" || duty.does === "nod" ? m.place : duty.project ? roomOf.get(duty.project).space.id : null;
       if (!this.started) m.place = want;
       const here = placeAt(m.place) ?? m.pos ?? home; // the room he stood at may be gone
       if (!m.trip && m.place !== want) {
