@@ -1,4 +1,4 @@
-// Goals: what you want to get done, in the sidebar. Say it in the box at the bottom and a model of
+// Goals: what you want to get done, beside the terminals. Say it in the box at the top and a model of
 // Ollama turns it into goals; it also says which of them look finished, but only you tick them off.
 //
 // The goals are in goals.md in Herdr's folder, for you and your agents to edit as well. Herdr's
@@ -9,19 +9,20 @@
 // the layout's "goals-panel". A hidden panel only starts once it is shown, so the button looks at
 // the agents and rings; without a button the panel does.
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex, Input, InputState } from "gpui-base";
+import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { agents, appHome, checking, exec, hc, knownAgents, layout, notify, playSound, props, readTextFile, run, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
-import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, format, gitDid, goalsOf, lastLines, linkIn, lookBack, open, parse, readChanges, readVerdicts, sayChange, sayTime, tidy, today } from "./model.js";
+import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, forOthers, format, gitDid, goalsOf, lastLines, linkIn, lookBack, open, parse, plainChanges, readChanges, readVerdicts, same, sayChange, sayTime, tidy, today, undoOf } from "./model.js";
 import { HOST, ollama } from "./ollama.js";
 
 const HINTS = "goals.hints"; // title -> { seen: the evidence it's about, finished, why, no: you said not yet }
 const RUNG = "goals.rung"; // title -> the time it rang for
 const GREETED = "goals.greeted"; // the last day whose look back you closed
-const COUNT = "goals.count"; // { done, all } of today, for the button
+const TODAY = "goals.today"; // the goals for the button and for other mods, see forOthers() and the README
 const PANEL = "goals-panel"; // the layout node the button shows and hides
 const LOOK_MS = 5000;
 const CHECK_GAP_MS = 20000; // between two looks at whether goals are finished
 const ASK_MS = 120000; // loading a large model takes a while
+const UNDO_MS = 10000;
 const LATE_MS = 10 * 60000;
 // What a stored color name looks like, as on the Spaces panel's avatars.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
@@ -52,6 +53,10 @@ export default class Goals extends View {
     this.error = null; // the file couldn't be read or written
     this.busy = false; // the model reads what you typed
     this.reply = null; // { changes, answer, error } to what you typed
+    this.talk = []; // what you and the model said about it, until you apply or discard it
+    this.talkOf = null; // the file it was about
+    this.removed = null; // what brings back what you removed last
+    this.over = this.overStep = null; // what the pointer is on
     this.checking = null; // the project being looked at
     this.checkedAt = 0;
     this.pending = new Set(); // projects where something happened
@@ -60,8 +65,11 @@ export default class Goals extends View {
     this.said = new Map(); // agent -> { project, title, status, text }, also after its tab is closed
     this.minute = 0;
     if (this.role === "panel") {
-      this.input = InputState.new({ placeholder: "What do you want to get done?" });
-      this.input.on("submit", (_e, cx) => this.submit(cx));
+      this.input = TextareaState.new({ placeholder: "What do you want to get done?" });
+      this.input.set_auto_grow(1, 10);
+      this.input.on("change", (_e, cx) => cx.notify());
+      // Shift and Enter is a new line, which the box makes itself.
+      this.input.on("submit", (e, cx) => { if (!e?.shift) this.submit(cx); });
     }
     if (checking()) return;
     this.load(cx);
@@ -81,10 +89,10 @@ export default class Goals extends View {
     return true;
   }
 
-  count() {
-    const done = goalsOf(this.doc, "done").filter((g) => g.done === today(Date.now())).length;
-    const count = { done, all: done + goalsOf(this.doc, "today").length }, before = shared(COUNT);
-    if (before?.done !== count.done || before?.all !== count.all) setShared(COUNT, count);
+  // Tells the button and other mods; only what is new, as every mod draws itself again then.
+  tell() {
+    const goals = forOthers(this.doc, shared(HINTS), Date.now());
+    if (!same(goals, shared(TODAY))) setShared(TODAY, goals);
   }
 
   path() {
@@ -95,17 +103,17 @@ export default class Goals extends View {
     cx.spawn(async (cx) => {
       let text, error = null;
       try { text = await readTextFile(this.path()); } catch { error = "goals.md couldn't be read"; }
-      const minute = Math.floor(Date.now() / 60000), same = this.loaded && error === this.error && (error || text === this.text);
-      if (same && minute === this.minute) return;
+      const minute = Math.floor(Date.now() / 60000), known = this.loaded && error === this.error && (error || text === this.text);
+      if (known && minute === this.minute) return;
       this.minute = minute;
       this.error = error;
-      if (!error && !same) {
+      if (!error && !known) {
         this.text = text;
         this.doc = parse(text);
         if (goalsOf(this.doc, "today").concat(goalsOf(this.doc, "whenever")).some((g) => g.ticked)) this.change([], cx);
       }
       this.loaded = true;
-      this.count();
+      if (!error) this.tell();
       cx.notify();
     });
   }
@@ -121,7 +129,7 @@ export default class Goals extends View {
           const text = format(doc);
           if (text !== before) await writeTextFile(this.path(), text, before);
           Object.assign(this, { text, doc, error: null, loaded: true });
-          this.count();
+          this.tell();
           return cx.notify();
         } catch { /* someone else wrote it meanwhile */ }
       }
@@ -141,19 +149,37 @@ export default class Goals extends View {
 
   submit(cx) {
     const text = this.input.value().trim();
-    if (!text || this.busy) return;
+    if (!text || this.busy) {
+      if (!text) this.input.set_value(""); // Enter made an empty line
+      return;
+    }
+    // The model knows goals by their number, so a talk ends when the list changes.
+    if (this.talkOf !== this.text) this.talk = [];
+    this.talkOf = this.text;
+    const before = this.talk, last = before.length ? this.reply : null;
+    this.talk = [...before, { role: "user", content: text }];
     this.busy = true;
     this.reply = null;
     this.input.set_value("");
     cx.notify();
     cx.spawn(async (cx) => {
-      const projects = spaces().map((s) => s.name), doc = this.doc;
+      const all = spaces(), projects = all.map((s) => s.name), doc = this.doc;
       try {
-        this.reply = readChanges(await this.ask(cx, askChanges(text, doc, projects, Date.now()), CHANGES), doc, projects, Date.now());
-        if (!this.reply.changes.length && !this.reply.answer) this.reply.answer = "I found nothing to change in that.";
+        const answer = await this.ask(cx, askChanges(text, doc, projects, Date.now(), { talk: before, changes: last?.changes, here: all.find((s) => s.active)?.name }), CHANGES);
+        this.reply = readChanges(answer, doc, projects, Date.now(), last?.changes);
+        if (!this.reply.changes.length && !this.reply.answer) {
+          this.busy = false;
+          if (last?.changes.length) return this.endTalk(cx); // you dropped all of it
+          this.reply.answer = "I found nothing to change in that.";
+        }
+        if (this.reply.answer) this.talk = [...this.talk, { role: "assistant", content: this.reply.answer }];
       } catch (e) {
-        // Without a model it is still a list: what you typed is one goal.
-        this.reply = { changes: [{ do: "add", title: text, list: "today", project: null, at: null }], answer: "", error: e.message };
+        // A correction isn't a goal: what it was about stays, and it goes back into the box.
+        if (last) {
+          this.reply = { ...last, error: e.message };
+          this.talk = before;
+          if (!this.input.value()) this.input.set_value(text);
+        } else this.reply = { changes: plainChanges(text), answer: "", error: `${e.message}, so this is as you typed it` };
       }
       this.busy = false;
       cx.notify();
@@ -162,7 +188,26 @@ export default class Goals extends View {
 
   accept(cx) {
     this.change(this.reply?.changes ?? [], cx);
+    this.endTalk(cx);
+  }
+
+  // Leaves one change out of the proposal.
+  leaveOut(change, cx) {
+    const changes = this.reply.changes.filter((c) => c !== change);
+    if (!changes.length) return this.endTalk(cx);
+    this.reply = { ...this.reply, changes };    cx.notify();
+  }
+
+  leaveOutStep(change, step, cx) {
+    const steps = change.steps.filter((s) => s !== step);
+    if (!steps.length && change.do === "steps") return this.leaveOut(change, cx);
+    this.reply = { ...this.reply, changes: this.reply.changes.map((c) => (c === change ? { ...c, steps } : c)) };
+    cx.notify();
+  }
+
+  endTalk(cx) {
     this.reply = null;
+    this.talk = [];
     cx.notify();
   }
 
@@ -220,6 +265,7 @@ export default class Goals extends View {
         const kept = Object.fromEntries(Object.entries(shared(HINTS) ?? {}).filter(([title]) => open(this.doc).some((g) => g.title === title)));
         for (const v of verdicts) kept[v.title] = { seen, finished: v.finished, why: v.why };
         setShared(HINTS, kept);
+        this.tell();
       } catch { /* No model, no suggestions: the box says so when you type. */ } finally {
         this.checking = null;
         this.checkedAt = Date.now();
@@ -274,10 +320,50 @@ export default class Goals extends View {
   notYet(goal, cx) {
     const hints = shared(HINTS) ?? {};
     setShared(HINTS, { ...hints, [goal.title]: { ...hints[goal.title], no: true } });
+    this.tell();
     cx.notify();
   }
 
+  // Gone at once, and for a while there is an Undo.
+  remove(list, goal, step, cx) {
+    const undo = undoOf(this.doc, list, goal.title, step?.title ?? null);
+    if (!undo) return;
+    this.removed = undo;
+    this.change([step ? { do: "unstep", title: goal.title, step: step.title } : { do: "remove", title: goal.title, from: list }], cx);
+    cx.spawn(async (cx) => {
+      await cx.sleep(UNDO_MS);
+      if (this.removed === undo) { this.removed = null; cx.notify(); }
+    });
+  }
+
+  undo(cx) {
+    const undo = this.removed;
+    this.removed = null;
+    if (undo) this.change([undo], cx);
+  }
+
   // ---- Pieces -----------------------------------------------------------------------------------
+
+  // What the pointer is on shows its ×; `key` is "over" for a goal and "overStep" for a step.
+  hovers(el, key, id) {
+    return el.on_hover((on, cx) => {
+      if (on) this[key] = id;
+      else if (this[key] === id) this[key] = null;
+      else return;
+      cx.notify();
+    });
+  }
+
+  // Its place is kept free, so that nothing moves when it shows.
+  cross(t, id, shown, tip, onClick) {
+    return shown ? this.action(t, `remove-${id}`, "x", tip, onClick) : div().size(20).flex_none();
+  }
+
+  undoLine(t) {
+    return h_flex().flex_none().mx(8).mb(8).pl(10).pr(6).py(5).gap(8).items_center().rounded(9).bg(t.selected)
+      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(`Removed: ${this.removed.step?.title ?? this.removed.title}`))
+      .child(this.button(t, "undo", "Undo", false, (cx) => this.undo(cx)));
+  }
 
   icon(name, size, color) {
     return svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none().text_color(color);
@@ -302,13 +388,15 @@ export default class Goals extends View {
     const agent = this.agentOf(goal), days = dayCount(goal.since, now), late = goal.at && new Date(goal.at.replace(" ", "T")).getTime() <= now;
     const id = `${list}-${goal.title}`, small = (text, c = t.dim) => div().flex_none().text_size(11).text_color(c).child(text);
     const status = agent && { working: ["Agent working", t.working], blocked: ["Agent needs you", t.blocked], done: ["Agent finished", t.done], idle: ["Agent idle", t.dim] }[agent.status];
+    const steps = goal.steps ?? [], ticked = steps.filter((s) => s.ticked).length;
     const more = [
+      steps.length > 0 && small(`${ticked}/${steps.length}`, t.muted),
       goal.project && h_flex().flex_initial().min_w(0).gap(5).items_center().child(div().size(7).rounded(2.5).flex_none().bg(fill)).child(div().min_w(0).truncate().text_size(11).text_color(t.muted).child(goal.project)),
       goal.at && h_flex().flex_none().gap(3).items_center().child(this.icon("clock", 10, late ? t.blocked : t.dim)).child(small(sayTime(goal.at, now), late ? t.blocked : t.muted)),
       status && small(status[0], status[1]),
       days > 1 && small(`day ${days}`),
     ].filter(Boolean);
-    return v_flex().id(`goal-${id}`).flex_none().w_full().px(8).py(6).gap(5).rounded(8).cursor_pointer()
+    return this.hovers(v_flex().id(`goal-${id}`), "over", id).flex_none().w_full().px(8).py(6).gap(5).rounded(8).cursor_pointer()
       .when(Boolean(hint), (el) => el.bg(t.surface).border(1).border_color(t.border)).hover((s) => s.bg(t.hover))
       .tooltip(linkIn(goal.title) ? "Open the link" : agent ? "Show its agent" : space ? "Show its space" : goal.title).on_click(() => this.show(goal))
       .child(h_flex().w_full().gap(9).items_start()
@@ -319,18 +407,32 @@ export default class Goals extends View {
           .child(div().w_full().text_size(12.5).line_height("18px").text_color(t.foreground).child(goal.title))
           .when(more.length > 0, (el) => el.child(h_flex().w_full().gap(9).items_center().children(more))))
         .when(Boolean(space) && !agent && !hint, (el) => el.child(this.action(t, `start-${id}`, "terminal", "Start an agent in a tab named after it", (cx) => this.start(goal, cx))))
-        .child(this.action(t, `move-${id}`, list === "today" ? "archive" : "pin", list === "today" ? "Whenever" : "Today", (cx) => this.change([{ do: list === "today" ? "whenever" : "today", title: goal.title }], cx))))
+        .child(this.action(t, `move-${id}`, list === "today" ? "archive" : "pin", list === "today" ? "Whenever" : "Today", (cx) => this.change([{ do: list === "today" ? "whenever" : "today", title: goal.title }], cx)))
+        .child(this.cross(t, id, this.over === id, "Remove", (cx) => this.remove(list, goal, null, cx))))
+      .when(steps.length > 0, (el) => el.child(v_flex().w_full().pl(20).children(steps.map((s, i) => this.step(t, list, goal, s, `${id}-${i}`)))))
       .when(Boolean(hint), (el) => el.child(h_flex().w_full().pl(24).gap(6).items_center()
         .child(div().flex_1().min_w(0).text_size(11.5).line_height("16px").text_color(t.done).child(`Looks done: ${hint.why}`))
         .child(this.button(t, `yes-${id}`, "Done", true, (cx) => this.change([{ do: "done", title: goal.title }], cx)))
         .child(this.button(t, `no-${id}`, "Not yet", false, (cx) => this.notYet(goal, cx)))));
   }
 
+  // A step of a goal: a click anywhere on it ticks it, or takes the tick back.
+  step(t, list, goal, step, id) {
+    return this.hovers(h_flex().id(`step-${id}`), "overStep", id).flex_none().w_full().pl(4).py(3).gap(8).items_start().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.change([{ do: "step", title: goal.title, step: step.title, ticked: !step.ticked }], cx); })
+      .child(div().mt(2).size(13).flex_none().rounded(4).flex().items_center().justify_center()
+        .when(step.ticked, (el) => el.bg(t.idle).child(this.icon("check", 9, t.surface))).when(!step.ticked, (el) => el.border(1.5).border_color(t.idle)))
+      .child(div().flex_1().min_w(0).text_size(12).line_height("17px").text_color(step.ticked ? t.dim : t.foreground).child(step.title))
+      .child(this.cross(t, `step-${id}`, this.overStep === id, "Remove this step", (cx) => this.remove(list, goal, step, cx)));
+  }
+
   finished(t, goal) {
-    return h_flex().id(`done-${goal.title}`).flex_none().w_full().px(8).py(4).gap(9).items_center().rounded(8).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Not done after all")
+    const id = `done-${goal.title}`;
+    return this.hovers(h_flex().id(id), "over", id).flex_none().w_full().px(8).py(4).gap(9).items_center().rounded(8).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Not done after all")
       .on_click((_e, cx) => this.change([{ do: "today", title: goal.title }], cx))
       .child(div().size(15).flex_none().rounded_full().bg(t.idle).flex().items_center().justify_center().child(this.icon("check", 10, t.surface)))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.dim).child(goal.title));
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.dim).child(goal.title))
+      .child(this.cross(t, id, this.over === id, "Remove", (cx) => this.remove("done", goal, null, cx)));
   }
 
   card(t) {
@@ -350,32 +452,59 @@ export default class Goals extends View {
   // What the model made of what you typed: nothing changes before you say so.
   proposal(t, now) {
     const { changes, answer, error } = this.reply;
-    const close = (cx) => { this.reply = null; cx.notify(); };
-    return this.card(t)
-      .when(Boolean(error), (el) => el.child(div().w_full().text_size(11.5).line_height("16px").text_color(t.working).child(`${error}, so this is as you typed it.`)))
+    const close = (cx) => this.endTalk(cx);
+    return this.card(t).mx(0).mb(0)
+      .when(Boolean(error), (el) => el.child(div().w_full().text_size(11.5).line_height("16px").text_color(t.working).child(`${error}.`)))
       .when(Boolean(answer), (el) => el.child(div().w_full().text_size(12.5).line_height("18px").text_color(t.foreground).child(answer)))
-      .children(changes.map((c) => {
+      .children(changes.map((c, i) => {
         const s = sayChange(c, now);
-        return h_flex().w_full().gap(8).items_start().child(div().w(10).flex_none().text_size(12.5).font_semibold().text_color(t.done).child(s.sign))
-          .child(v_flex().flex_1().min_w(0).child(div().w_full().text_size(12.5).line_height("17px").text_color(t.foreground).child(s.text)).child(div().text_size(11).text_color(t.dim).child(s.more)));
+        const head = h_flex().w_full().gap(8).items_start().child(div().w(10).flex_none().text_size(12.5).font_semibold().text_color(t.done).child(s.sign))
+          .child(v_flex().flex_1().min_w(0).child(div().w_full().text_size(12.5).line_height("17px").text_color(t.foreground).child(s.text)).child(div().text_size(11).text_color(t.dim).child(s.more)))
+          .child(this.action(t, `out-${i}`, "x", "Leave this out", (cx) => this.leaveOut(c, cx)));
+        return v_flex().flex_none().w_full().gap(3).child(head).children((c.steps ?? []).map((step, n) => h_flex().w_full().pl(18).gap(8).items_start()
+          .child(div().mt(3).size(11).flex_none().rounded(3).border(1.5).border_color(t.idle))
+          .child(div().flex_1().min_w(0).text_size(12).line_height("17px").text_color(t.muted).child(step))
+          .child(this.action(t, `out-${i}-${n}`, "x", "Leave this step out", (cx) => this.leaveOutStep(c, step, cx)))));
       }))
       .child(h_flex().w_full().gap(6).justify_end()
         .when(changes.length > 0, (el) => el.child(this.button(t, "discard", "Discard", false, close)).child(this.button(t, "apply", changes.length === 1 ? "Apply" : `Apply all ${changes.length}`, true, (cx) => this.accept(cx))))
         .when(!changes.length, (el) => el.child(this.button(t, "close", "OK", false, close))));
   }
 
-  // The button by the tabs: how far today is, and a dot when a goal looks done.
+  // Under the box: what you said last, and what the model makes of it.
+  outcome(t, now) {
+    const said = this.talk.filter((m) => m.role === "user").at(-1)?.content;
+    return v_flex().id("goals-outcome").flex_none().max_h(420).px(8).pb(8).gap(6).overflow_y_scroll()
+      .when(Boolean(said), (el) => el.child(div().flex_none().w_full().px(10).max_h(48).overflow_hidden().text_size(11.5).line_height("16px").text_color(t.dim).child(said)))
+      .when(this.busy, (el) => el.child(h_flex().flex_none().px(4).py(4).gap(8).items_center()
+        .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)).child(div().text_size(12).text_color(t.dim).child("Sorting it…"))))
+      .when(Boolean(this.reply), (el) => el.child(this.proposal(t, now)));
+  }
+
+  // Grows with what is in it. Enter sends.
+  box(t) {
+    const ready = Boolean(this.input.value().trim()) && !this.busy;
+    return h_flex().flex_none().mx(8).mb(8).pl(10).pr(6).py(6).gap(6).items_end().rounded(10).bg(t.surface).border(1).border_color(t.input)
+      .child(div().flex_1().min_w(0).py(2).child(Textarea.new(this.input).w_full().text_size(12.5).line_height("18px").text_color(t.foreground)))
+      .child(div().id("goals-send").size(24).flex_none().rounded(7).flex().items_center().justify_center().text_size(13).font_semibold()
+        .bg(ready ? t.solid : t.selected).text_color(ready ? t.solid_foreground : t.dim).tooltip("Enter sends, Shift+Enter makes a new line")
+        .when(ready, (el) => el.cursor_pointer()).on_click((_e, cx) => this.submit(cx)).child("↑"));
+  }
+
+  // The button by the tabs: how far today is, or in color how many goals look done, until you
+  // have answered for each.
   toggle(t) {
-    const panel = find(layout(), PANEL), on = panel && !panel.hidden, count = shared(COUNT), hints = shared(HINTS) ?? {};
-    const looksDone = open(this.doc).some((g) => hints[g.title]?.finished && !hints[g.title].no);
+    const panel = find(layout(), PANEL), on = panel && !panel.hidden, goals = shared(TODAY)?.goals ?? [];
+    const now_ = goals.filter((g) => g.list === "today"), done = now_.filter((g) => g.done).length, looks = goals.filter((g) => g.looksDone);
+    const color = looks.length ? t.solid_foreground : on ? t.foreground : t.muted;
     return h_flex().size_full().px(4).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .child(h_flex().id("toggle-goals").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12).cursor_pointer()
-        .bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted).hover((s) => s.bg(t.hover))
-        .tooltip(looksDone ? "Something looks done" : "Goals")
+        .bg(looks.length ? t.done : on ? t.selected : t.chrome).text_color(color)
+        .when(!looks.length, (el) => el.hover((s) => s.bg(t.hover))).when(looks.length > 0, (el) => el.font_medium())
+        .tooltip(looks.length ? `Looks done: ${looks.map((g) => g.title).join(", ")}` : "Goals")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("layout.toggle", { id: PANEL }))
-        .child(this.icon("circle-check", 14, on ? t.foreground : t.muted)).child("Goals")
-        .when(count?.all > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(`${count.done}/${count.all}`)))
-        .when(looksDone, (el) => el.child(div().size(6).flex_none().rounded_full().bg(t.done))));
+        .child(this.icon("circle-check", 14, color)).child(!looks.length ? "Goals" : looks.length === 1 ? "1 looks done" : `${looks.length} look done`)
+        .when(!looks.length && now_.length > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(`${done}/${now_.length}`))));
   }
 
   render() {
@@ -390,17 +519,17 @@ export default class Goals extends View {
         .child(div().flex_1().min_w(0).truncate().child(this.error ?? "Goals"))
         .when(Boolean(this.checking), (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.dim).spin(900)))
         .when(now_.length + done.length > 0, (el) => el.child(`${done.length}/${now_.length + done.length}`)))
+      // At the top, as Herdr's notifications cover the bottom; the list can scroll clear of them.
+      .child(this.box(t))
+      .when(this.busy || Boolean(this.reply), (el) => el.child(this.outcome(t, now)))
+      .when(Boolean(this.removed), (el) => el.child(this.undoLine(t)))
       .when(Boolean(back), (el) => el.child(this.greeting(t, back, now)))
-      .child(v_flex().id("goals-list").flex_1().min_h(0).px(8).pb(8).overflow_y_scroll()
-        .when(this.loaded && !now_.length && !whenever.length && !done.length, (el) => el.child(note("Nothing yet. Say below what you want to do today, in your own words.")))
+      .child(v_flex().id("goals-list").flex_1().min_h(0).px(8).pb(90).overflow_y_scroll()
+        .when(this.loaded && !now_.length && !whenever.length && !done.length, (el) => el.child(note("Nothing yet. Say above what you want to do today, in your own words.")))
         .when(now_.length + done.length > 0, (el) => el.child(heading("Today")))
         .children(now_.map((g) => this.row(t, g, "today", now)))
         .children(done.map((g) => this.finished(t, g)))
         .when(whenever.length > 0, (el) => el.child(heading("Whenever")))
-        .children(whenever.map((g) => this.row(t, g, "whenever", now))))
-      .when(Boolean(this.reply), (el) => el.child(this.proposal(t, now)))
-      .child(h_flex().flex_none().mx(8).mb(8).h(34).px(10).gap(8).items_center().rounded(9).bg(t.surface).border(1).border_color(t.input)
-        .when(this.busy, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)).child(div().text_size(12.5).text_color(t.dim).child("Sorting it…")))
-        .when(!this.busy, (el) => el.child(div().flex_1().min_w(0).child(Input.new(this.input).h(24).w_full().text_size(12.5).text_color(t.foreground)))));
+        .children(whenever.map((g) => this.row(t, g, "whenever", now))));
   }
 }

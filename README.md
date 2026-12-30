@@ -83,7 +83,7 @@ a note, put a project away until tomorrow, or click it to continue.
 ![A Herdr window with a Goals button by the tabs and its panel beside the terminal: one goal has an agent working on it, another looks done](docs/goals-window.png)
 
 Type it as you'd say it, and a model on your own computer makes goals of it. When an agent
-stops, it tells you which ones look finished; you tick them off. What is left comes along
+stops, the button by the tabs says when one looks finished; you tick it off. What is left comes along
 to the next day.
 
 [More about Goals](goals/README.md)

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { apply, dayCount, due, format, gitDid, goalsOf, linkIn, lookBack, open, parse, parseGoal, formatGoal, readChanges, readVerdicts, tidy, today } from "../model.js";
+import { apply, askChanges, plainChanges, dayCount, due, forOthers, format, gitDid, goalsOf, linkIn, lookBack, open, parse, parseGoal, formatGoal, readChanges, readVerdicts, same, tidy, today, undoOf } from "../model.js";
 import { ollama } from "../ollama.js";
 
 const NOW = new Date(2026, 5, 10, 12).getTime();
@@ -53,6 +53,100 @@ test("goals are added once, moved, ticked and brought back", () => {
   assert.match(format(doc), /remember the changelog/);
 });
 
+test("a goal no longer wanted goes, and the model's question isn't one", () => {
+  const doc = parse(FILE), c = { goal: null, title: null, list: null, project: null, at: null };
+  const { changes, answer } = readChanges({ changes: [{ ...c, do: "remove", goal: 2 }, { ...c, do: "add", title: "Test what?" }], answer: "Test what?" }, doc, [], NOW);
+  assert.deepEqual([changes, answer], [[{ do: "remove", title: "Fix a · b" }], "Test what?"]);
+  apply(doc, changes[0], NOW);
+  assert.deepEqual([titles(doc, "today"), titles(doc, "done")], [["Merge the export branch"], ["Old one"]]);
+});
+
+test("a correction changes the lines it names, and the others stay", () => {
+  const c = { line: null, goal: null, title: null, list: "today", project: null, at: null, do: "add" }, before = plainChanges("One\nTwo\nThree");
+  const after = (dropped, ...changes) => readChanges({ dropped, changes }, parse(FILE), [], NOW, before).changes.map((x) => x.title);
+  assert.deepEqual(after([], { ...c, line: 2, title: "Second" }, { ...c, title: "Four" }), ["One", "Second", "Three", "Four"]);
+  assert.deepEqual(after([]), ["One", "Two", "Three"]);
+  // Also when the model gives them again, or takes an open goal for the line.
+  assert.deepEqual(after([2], { ...c, title: "One" }, { ...c, title: "Two" }, { ...c, line: 2, title: "Two" }, { ...c, do: "remove", goal: 1 }), ["One", "Three"]);
+  assert.deepEqual(after([9]), ["One", "Two", "Three"]);
+  assert.deepEqual(after([], { ...c, line: 1, do: "remove" }), ["Two", "Three"]);
+  const timed = readChanges({ dropped: [], changes: [{ ...c, line: 1, do: "time", list: null, at: "2026-06-11 10:00" }] }, parse(FILE), [], NOW, before).changes[0];
+  assert.deepEqual(timed, { do: "add", title: "One", list: "today", project: null, at: "2026-06-11 10:00" });
+});
+
+test("what is so already is no change", () => {
+  const c = { line: null, title: null, list: null, project: null, at: null };
+  const { changes } = readChanges({ changes: [{ ...c, do: "today", goal: 1 }, { ...c, do: "whenever", goal: 3 }, { ...c, do: "time", goal: 3 }, { ...c, do: "whenever", goal: 2 }] }, parse(FILE), [], NOW);
+  assert.deepEqual(changes, [{ do: "whenever", title: "Fix a · b" }]);
+});
+
+const STEPS = "# Goals\n\n## Today\n\n- [ ] Shop on phones · @api\n  - [x] Try the cart\n  - [ ] Try the checkout\n- [ ] Two\n\n## Whenever\n\n## Done\n";
+
+test("steps are an indented list under their goal, and stay with it", () => {
+  const doc = parse(STEPS), step = (change) => apply(doc, { title: "Shop on phones", ...change }, NOW);
+  assert.equal(format(doc), STEPS);
+  assert.deepEqual([titles(doc, "today"), open(doc)[0].steps], [["Shop on phones", "Two"], [{ title: "Try the cart", ticked: true }, { title: "Try the checkout", ticked: false }]]);
+  // Also written with a tab, or after a note.
+  assert.equal(open(parse(STEPS.replace("  - [ ] Try the checkout", "  a note\n\t- [ ] Try the checkout")))[0].steps.length, 2);
+  step({ do: "step", step: "Try the checkout" });
+  step({ do: "step", step: "Try the cart", ticked: false });
+  step({ do: "steps", steps: ["Try the search", "Try the cart", "Try  the search"] });
+  step({ do: "unstep", step: "Try the checkout" });
+  assert.deepEqual(open(doc)[0].steps, [{ title: "Try the cart", ticked: false }, { title: "Try the search", ticked: false }]);
+  assert.deepEqual(titles(doc, "today"), ["Shop on phones", "Two"]);
+  step({ do: "done" });
+  assert.match(format(doc), /## Done\n\n- \[x\] Shop on phones[^\n]*\n  - \[ \] Try the cart\n  - \[ \] Try the search\n$/);
+});
+
+test("the model gives goals steps, ticks them and corrects them", () => {
+  const c = { line: null, goal: null, step: null, title: null, steps: [], list: "today", project: null, at: null, do: "add" };
+  const read = (changes, before) => readChanges({ dropped: [], changes }, parse(STEPS), [], NOW, before).changes;
+  const [added] = read([{ ...c, title: "New", steps: ["a", " a ", "", "b"] }]);
+  assert.deepEqual(added.steps, ["a", "b"]);
+  assert.deepEqual(read([{ ...c, do: "done", goal: 1, step: 2 }, { ...c, do: "done", goal: 1, step: 1 }, { ...c, do: "remove", goal: 1, step: 1 }, { ...c, do: "done", goal: 1, step: 7 }, { ...c, do: "steps", goal: 2, steps: ["x"] }, { ...c, do: "steps", goal: 1, steps: ["Try the cart"] }]), [
+    { do: "step", title: "Shop on phones", step: "Try the checkout" }, { do: "unstep", title: "Shop on phones", step: "Try the cart" }, { do: "steps", title: "Two", steps: ["x"] }]);
+  // A correction that doesn't speak of the steps keeps them.
+  assert.deepEqual(read([{ ...c, line: 1, title: "Newer" }], [added])[0].steps, ["a", "b"]);
+  assert.deepEqual(read([{ ...c, line: 1, steps: ["b"] }], [added])[0], { ...added, steps: ["b"] });
+  assert.deepEqual(plainChanges("One\n  - a\n  - b\nTwo").map((x) => [x.title, x.steps]), [["One", ["a", "b"]], ["Two", undefined]]);
+});
+
+test("a removed goal or step comes back where it was", () => {
+  for (const [gone, ...of] of [[{ do: "remove", title: "Shop on phones", from: "today" }, "Shop on phones"], [{ do: "remove", title: "Two", from: "today" }, "Two"], [{ do: "unstep", title: "Shop on phones", step: "Try the cart" }, "Shop on phones", "Try the cart"]]) {
+    const doc = parse(STEPS), undo = undoOf(doc, "today", ...of);
+    apply(doc, gone, NOW);
+    assert.notEqual(format(doc), STEPS);
+    apply(doc, undo, NOW);
+    apply(doc, undo, NOW); // only once
+    assert.equal(format(doc), STEPS);
+  }
+  assert.equal(undoOf(parse(STEPS), "done", "Two"), null);
+  // Removing a finished one leaves an open one with the same name.
+  const both = parse("## Today\n\n- [ ] A\n\n## Done\n\n- [x] A\n");
+  apply(both, { do: "remove", title: "A", from: "done" }, NOW);
+  assert.deepEqual([titles(both, "today"), titles(both, "done")], [["A"], []]);
+});
+
+test("other mods read the goals of today, what looks done and what waits", () => {
+  const day = today(NOW), doc = parse(`${STEPS.replace("## Whenever\n", "## Whenever\n\n- [ ] Read\n")}\n- [x] Old · done 2020-01-01\n- [x] New · done ${day}\n`);
+  const told = forOthers(doc, { "Shop on phones": { finished: true, why: "Merged" }, Two: { finished: true, why: "x", no: true }, New: { finished: true, why: "x" } }, NOW);
+  assert.equal(told.day, day);
+  assert.deepEqual(told.goals.map((g) => [g.title, g.list, g.done, g.looksDone]), [["Shop on phones", "today", false, "Merged"], ["Two", "today", false, null], ["New", "today", true, null], ["Read", "whenever", false, null]]);
+  assert.deepEqual(told.goals[0], { title: "Shop on phones", project: "api", list: "today", at: null, done: false, looksDone: "Merged", steps: [{ title: "Try the cart", done: true }, { title: "Try the checkout", done: false }] });
+  // Told again only when it says something new, also when the keys come back in another order.
+  assert.ok(same(told, { goals: told.goals.map((g) => Object.fromEntries(Object.entries(g).reverse())), day }));
+  assert.ok(!same(told, forOthers(doc, {}, NOW)) && !same(told, undefined) && !same([], {}));
+});
+
+test("what the model asks isn't a goal", () => {
+  const add = (title) => ({ line: null, do: "add", goal: null, step: null, title, steps: [], list: "today", project: null, at: null });
+  assert.deepEqual(readChanges({ changes: [add("Test what?"), add("Read the paper")], answer: "Test what? The export?" }, parse(STEPS), [], NOW).changes.map((c) => c.title), ["Read the paper"]);
+});
+
+test("naming an open goal again changes nothing, and says so", () => {
+  assert.deepEqual(readChanges({ changes: [{ do: "known", goal: 1 }], answer: null }, parse(STEPS), [], NOW), { changes: [], answer: "On your list already: Shop on phones." });
+});
+
 test("one ticked in an editor moves to Done", () => {
   const doc = parse(FILE.replace("- [ ] Merge", "- [x] Merge"));
   assert.equal(tidy(doc, NOW), true);
@@ -84,6 +178,14 @@ test("what the model says is checked before it is shown", () => {
   assert.deepEqual(changes, [{ do: "add", title: "X", list: "today", project: "api", at: null }, { do: "whenever", title: "Merge the export branch" }, { do: "time", title: "Read https://example.com/paper", at: "2026-06-11 09:00", list: "whenever" }]);
   assert.deepEqual(readChanges(null, doc, []), { changes: [], answer: "" });
   assert.deepEqual(readVerdicts({ goals: [{ goal: 1, finished: true, why: "Merged" }, { goal: 7, finished: true, why: "" }] }, open(doc)), [{ title: "Merge the export branch", finished: true, why: "Merged" }]);
+});
+
+test("without a model each line is a goal; with one, a correction comes with what was said", () => {
+  assert.deepEqual(plainChanges("- One\n\n2. Two\nThree - four").map((c) => c.title), ["One", "Two", "Three - four"]);
+  assert.equal(askChanges("b", parse(FILE), ["api"], NOW)[1].content, "b");
+  const [system, user] = askChanges("b", parse(FILE), ["api"], NOW, { talk: [{ role: "user", content: "a" }, { role: "assistant", content: "What?" }], changes: plainChanges("One\nTwo"), here: "api" });
+  assert.match(user.content, /They: a\nYou: What\?[^]*1\. add: One \(Today\)\n2\. add: Two \(Today\)[^]*They: b$/);
+  assert.match(system.content, /"this project", they mean api/);
 });
 
 test("git's log keeps what was done, not where HEAD went", () => {

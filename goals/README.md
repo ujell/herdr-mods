@@ -2,19 +2,28 @@
 
 Say what you want to get done today, and see beside your terminals what is left of it.
 
-![A Herdr window with a Goals button by the tabs, showing 1/4 and a dot, and the panel it opened beside the terminal: one goal has an agent working on it, another looks done](../docs/goals-window.png)
+![A Herdr window with a Goals button by the tabs, filled in blue and saying that 1 looks done, and the panel it opened beside the terminal: one goal has an agent working on it, another looks done](../docs/goals-window.png)
 
 The button by the tabs opens and closes the panel. It shows how many of today's goals are
-done, and a dot when one looks finished.
+done. When one looks finished, it turns blue and says "1 looks done" until you click Done or
+Not yet; point at it to see which one.
 
-<img src="../docs/goals.png" width="1148" alt="The panel three times: in the morning with what was finished yesterday; with three new goals to apply; and later with an agent working on one goal and another that looks done">
+<img src="../docs/goals.png" width="1148" alt="The panel three times: in the morning with what was finished yesterday; with a new goal and its four steps to apply; and later with an agent working on one goal, a × to remove it or its step, and another goal that looks done">
 
 - **Type it as you'd say it:** "implement dark mode in storefront, check the load test
   at 3, read that paper some time". A model on your computer makes goals of it, with
   their project and time. "The paper is done", "the load test can wait" and "what's left
-  for billing?" work too. Nothing changes before you click **Apply**.
+  for billing?" work too. Enter sends, Shift+Enter makes a new line.
+- **Work comes with steps to tick off.** "Make sure the shop works on phones, with the cart
+  and the new checkout" gets steps for trying and fixing each of the two. "The cart is done"
+  ticks its step, and "split the merge into steps" breaks an open goal down. If it can't
+  tell what is meant, as in only "test it", it asks.
+- **Nothing changes before you click Apply.** Until then, type on to correct it, such as
+  "call the second one Release 2.1", or leave out a goal or a step with its ×.
 - **Today** is for work, **Whenever** for what has no day, such as reading. What you
   don't finish stays, and shows how many days it has been there.
+- **Remove** a goal or a step with the × that shows when you point at it, or type "remove
+  the export goal". After the × there is an Undo for ten seconds.
 - **Looks done:** when an agent stops or its tab is closed, the model looks at the goals of
   that project. Only you tick a goal off. After **Not yet** it doesn't suggest it again
   until something new happens.
@@ -38,6 +47,9 @@ agents can edit. Notes you add to it stay:
 ## Today
 
 - [ ] Merge the export branch · @billing-api · 2026-06-10 15:00 · since 2026-06-09
+- [ ] Make the shop work on phones · @storefront
+  - [x] Try the cart on a phone
+  - [ ] Try the new checkout on a phone
 ```
 
 Limits:
@@ -53,7 +65,7 @@ What is needed:
 | For | You need |
 |---|---|
 | The panel | Herdr 0.1.21 or newer, and a layout that shows it |
-| Goals from what you type, and "Looks done" | [Ollama](https://ollama.com) running, with a model. Without it, what you type becomes one goal as it is |
+| Goals from what you type, and "Looks done" | [Ollama](https://ollama.com) running, with a model. Without it, each line you type becomes a goal as it is, and an indented one a step |
 | What was committed and merged | `git` on the PATH of the machine the project is on |
 
 From the root of the checkout, run the commands for your OS. They stop if the mod is
@@ -106,6 +118,29 @@ into the button's `props`, and hold for the panel too:
 | `model` | The Ollama model, such as `"qwen4"`; without it, the first one that runs on your computer |
 | `host` | Where Ollama is, if not at `http://127.0.0.1:11434` |
 | `suggest` | `false`: never look whether goals are finished |
+
+## For other mods
+
+Goals keeps what it knows in the shared `goals.today` key, so another mod can show it with
+`shared("goals.today")`. Like every shared value, Herdr keeps it on this computer.
+
+```js
+{
+  day: "2026-06-10", // a day starts at four in the morning
+  goals: [{
+    title: "Merge the export branch",
+    project: "billing-api", // the name of a space, or null
+    list: "today", // or "whenever"
+    at: "2026-06-10 15:00", // or null
+    done: false, // true: you ticked it off today
+    looksDone: "Merged, and the tests pass", // why it looks finished, or null
+    steps: [{ title: "Run the tests", done: true }],
+  }],
+}
+```
+
+It is only for reading: Goals writes it anew from `goals.md`. Without Goals the key is
+missing, and it is as old as its `day` if Goals was taken out of the layout.
 
 ## Verify
 

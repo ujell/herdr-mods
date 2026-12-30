@@ -70,7 +70,7 @@ function el(first = "", kind = "div", src = "") {
 }
 class State {
   constructor(o) { this.o = o; this.v = o.value ?? ""; }
-  on() {} focus() {} blur() {} release() {} set_masked() { this.masked = true; }
+  on() {} focus() {} blur() {} release() {} set_auto_grow() {} set_masked() { this.masked = true; }
   value() { return this.v; } set_value(v) { this.v = v ?? ""; }
 }
 const colorJson = (text) => esc(text).replace(/("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|(-?\b\d+\b)/g, (m, str, colon, word, num) =>
@@ -83,7 +83,8 @@ const markdown = (text) => esc(text).replace(/```\w*\n([\s\S]*?)```/g, (_m, code
   .replace(/\[(.+?)\]\(.+?\)/g, `<span style="color:${T.accent}">$1</span>`);
 H.kit = { View: class {}, div: () => el(), svg: (s) => el("", "svg", s), image: (s) => el("", "img", s) };
 H.base = { v_flex: () => el("display:flex;flex-direction:column"), h_flex: () => el("display:flex;align-items:center"), Scrollbar: { vertical: () => el("display:none") },
-  ScrollHandle: { new: () => ({ scroll_to_item() {} }) }, InputState: { new: (o) => new State(o) }, EditorState: { new: (o) => new State(o) },
+  ScrollHandle: { new: () => ({ scroll_to_item() {} }) }, InputState: { new: (o) => new State(o) }, EditorState: { new: (o) => new State(o) }, TextareaState: { new: (o) => new State(o) },
+  Textarea: { new: (st) => el("white-space:pre-wrap;overflow:hidden").child(st.v ? el().child(st.v) : el(`color:${T.dim}`).child(st.o.placeholder ?? "")) },
   Input: { new: (st) => el("display:flex;align-items:center;overflow:hidden;white-space:nowrap").child(st.v ? el().child(st.v) : el(`color:${T.dim}`).child(st.o.placeholder ?? "")) },
   TextView: { markdown: (_id, text) => { const view = { html: () => `<div>${markdown(text)}</div>`, selectable: () => view, on_link_click: () => view }; return view; } },
   v_virtual_list: (_id, count, _height, _key, rows) => el("display:flex;flex-direction:column").children(rows({ start: 0, end: count })),
@@ -223,11 +224,18 @@ const SCENES = {
     const add = (title, list, project = null, at = null) => ({ do: "add", title, list, project, at });
     const morning = await show(file([refunds], [paper, talks], old));
     H.shared["goals.greeted"] = date;
-    const said = await show(file([refunds], [paper, talks], old), (v) => { v.reply = { answer: "", changes: [add("Implement dark mode for the checkout", "today", "storefront"), add("Merge the export branch", "today", "billing-api"), add("Check the load test results", "today", null, `${date} 23:00`)] }; });
+    const said = await show(file([refunds], [paper, talks], old), (v) => {
+      v.talk = [{ role: "user", content: "make sure the shop works on phones, with the cart and the new checkout, and merge the export branch" }];
+      v.reply = { answer: "", changes: [{ ...add("Make sure the shop works on phones", "today", "storefront"), steps: ["Try the cart on a phone", "Fix what doesn't work in the cart on a phone", "Try the new checkout on a phone", "Fix what doesn't work in the new checkout on a phone"] }, add("Merge the export branch", "today", "billing-api")] };
+      v.input.set_value("remind me of the merge at 4\nand the conference can go");
+    });
     H.agents[1].tab_name = "Implement dark mode for the checkout";
     H.shared["goals.hints"] = { "Merge the export branch": { seen: "x", finished: true, why: "Merged, and the tests pass" } };
-    const later = await show(file([`- [ ] Implement dark mode for the checkout · @storefront · since ${date}`, `- [ ] Merge the export branch · @billing-api · since ${date}`, `- [ ] Check the load test results · ${date} 23:00 · since ${date}`],
-      [paper, talks], [...old, `- [x] Write tests for refunds · @billing-api · since ${day(1)} · done ${date}`]));
+    const later = await show(file([`- [ ] Implement dark mode for the checkout · @storefront · since ${date}\n  - [x] Build dark mode for the checkout\n  - [ ] Test dark mode for the checkout`, `- [ ] Merge the export branch · @billing-api · since ${date}`, `- [ ] Check the load test results · ${date} 23:00 · since ${date}`],
+      [paper, talks], [...old, `- [x] Write tests for refunds · @billing-api · since ${day(1)} · done ${date}`]), (v) => {
+      v.over = "today-Implement dark mode for the checkout"; // the pointer is on its second step
+      v.overStep = `${v.over}-1`;
+    });
     return page(`<div style="display:flex;gap:16px">${morning}${said}${later}</div>`, 1148, 520);
   },
   // The button by the tabs, and the panel it opens beside the terminal.
@@ -235,7 +243,7 @@ const SCENES = {
     world();
     const { today } = await load("goals/model.js");
     const day = (ago) => today(NOW - ago * DAY), date = today(NOW), dark = "Implement dark mode for the checkout";
-    H.files["/app/goals.md"] = `## Today\n\n- [ ] ${dark} · @storefront · since ${date}\n- [ ] Merge the export branch · @billing-api · since ${date}\n- [ ] Check the load test results · ${date} 23:00 · since ${date}\n\n## Whenever\n\n- [ ] Read the paper on tiny models · since ${day(4)}\n- [ ] Look at the results from the conference · since ${day(1)}\n\n## Done\n\n- [x] Write tests for refunds · @billing-api · since ${day(1)} · done ${date}\n`;
+    H.files["/app/goals.md"] = `## Today\n\n- [ ] ${dark} · @storefront · since ${date}\n  - [x] Build dark mode for the checkout\n  - [ ] Test dark mode for the checkout\n- [ ] Merge the export branch · @billing-api · since ${date}\n- [ ] Check the load test results · ${date} 23:00 · since ${date}\n\n## Whenever\n\n- [ ] Read the paper on tiny models · since ${day(4)}\n- [ ] Look at the results from the conference · since ${day(1)}\n\n## Done\n\n- [x] Write tests for refunds · @billing-api · since ${day(1)} · done ${date}\n`;
     Object.assign(H.shared, { "goals.greeted": date, "goals.hints": { "Merge the export branch": { seen: "x", finished: true, why: "Merged, and the tests pass" } } });
     H.spaces[0].tabs = H.spaces[0].tabs.slice(1, 2).map((tab) => ({ ...tab, name: dark, named: true, active: true }));
     H.agents[1].tab_name = dark;
