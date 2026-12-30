@@ -604,13 +604,13 @@ export default class ModSettings extends View {
   goals(t, p) {
     return [
       this.group(t, "Suggestions", [
-        this.row(t, "Say what looks finished", "Looks at a project's goals when an agent there stops. Only you tick them off.",
+        this.row(t, "Say what looks finished", "Looks at a project's goals when an agent there stops, and whether a goal's Gitea issue is closed. Only you tick them off.",
           this.toggle(t, "goals-suggest", p.suggest !== false, (_e, cx) => this.setProp("goals", { suggest: p.suggest === false ? null : false }, cx))),
       ]),
       this.group(t, "Ollama", [
         this.row(t, "Model", "Its name in Ollama. Empty: the first one that runs on your computer.", this.input(t, "goals-model", 220), this.errors["goals-model"]),
         this.row(t, "Address", "Empty: Ollama on this computer.", this.input(t, "goals-host", 220), this.errors["goals-host"]),
-      ], "What you type, your goals, what git did and the last lines of agents' terminals go to this address and model, nowhere else. Without Ollama it is a plain list."),
+      ], "What you type, your goals, what git did and the last lines of agents' terminals go to this address and model, nowhere else. Without Ollama it is a plain list. Agents can suggest goals too, once you add the MCP server that the Goals README describes."),
     ];
   }
 

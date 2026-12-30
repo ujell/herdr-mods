@@ -83,8 +83,8 @@ a note, put a project away until tomorrow, or click it to continue.
 ![A Herdr window with a Goals button by the tabs and its panel beside the terminal: one goal has an agent working on it, another looks done](docs/goals-window.png)
 
 Type it as you'd say it, and a model on your own computer makes goals of it. When an agent
-stops, the button by the tabs says when one looks finished; you tick it off. What is left comes along
-to the next day.
+stops, the button by the tabs says when one looks finished; you tick it off. Agents can suggest
+goals too, which you add or discard. What is left comes along to the next day.
 
 [More about Goals](goals/README.md)
 
@@ -209,6 +209,7 @@ layout file by hand instead, each mod's README has its block under Setup.
 |---|---|
 | Claude Code's subagents and background commands | [Five hooks in Claude's settings](spaces-extended/README.md#claude-codes-subagents) |
 | Goals from what you type, and what looks finished | [Ollama with a model](goals/README.md#install) |
+| Goals that agents suggest | [Node, and a small MCP server added to each agent](goals/README.md#let-agents-suggest-goals) |
 | Gitea issues | [Your Gitea host and a token](gitea/README.md) |
 | ujell mod updates | [The folder of your checkout](ujell-mod-updates/README.md) |
 

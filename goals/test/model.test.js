@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { apply, askChanges, plainChanges, dayCount, due, forOthers, format, gitDid, goalsOf, linkIn, lookBack, open, parse, parseGoal, formatGoal, readChanges, readVerdicts, same, tidy, today, undoOf } from "../model.js";
+import { apply, askChanges, askFinished, plainChanges, dayCount, due, forOthers, format, gitDid, goalsOf, issueOf, linkIn, lookBack, open, parse, parseGoal, parseToken, formatGoal, readChanges, readSuggestion, readVerdicts, same, spaceOf, tidy, today, undoOf } from "../model.js";
 import { ollama } from "../ollama.js";
 
 const NOW = new Date(2026, 5, 10, 12).getTime();
@@ -132,10 +132,43 @@ test("other mods read the goals of today, what looks done and what waits", () =>
   const told = forOthers(doc, { "Shop on phones": { finished: true, why: "Merged" }, Two: { finished: true, why: "x", no: true }, New: { finished: true, why: "x" } }, NOW);
   assert.equal(told.day, day);
   assert.deepEqual(told.goals.map((g) => [g.title, g.list, g.done, g.looksDone]), [["Shop on phones", "today", false, "Merged"], ["Two", "today", false, null], ["New", "today", true, null], ["Read", "whenever", false, null]]);
-  assert.deepEqual(told.goals[0], { title: "Shop on phones", project: "api", list: "today", at: null, done: false, looksDone: "Merged", steps: [{ title: "Try the cart", done: true }, { title: "Try the checkout", done: false }] });
+  assert.deepEqual(told.goals[0], { title: "Shop on phones", project: "api", list: "today", at: null, link: null, done: false, looksDone: "Merged", steps: [{ title: "Try the cart", done: true }, { title: "Try the checkout", done: false }] });
   // Told again only when it says something new, also when the keys come back in another order.
-  assert.ok(same(told, { goals: told.goals.map((g) => Object.fromEntries(Object.entries(g).reverse())), day }));
+  assert.ok(same(told, { goals: told.goals.map((g) => Object.fromEntries(Object.entries(g).reverse())), suggested: [], day }));
   assert.ok(!same(told, forOthers(doc, {}, NOW)) && !same(told, undefined) && !same([], {}));
+});
+
+test("a goal keeps its link, folder and what shows that it is done", () => {
+  const text = "## Today\n\n- [ ] Login\n  Link: https://gitea.example.com/team/shop/issues/12\n  Folder: /home/user/shop\n  Done when: The tests pass\n  From: Claude Code\n  - [ ] Find it\n  a note\n\n## Whenever\n\n## Done\n";
+  const doc = parse(text), [goal] = open(doc);
+  assert.equal(format(doc), text);
+  assert.deepEqual([goal.link, goal.folder, goal.check, goal.from, goal.steps.length], ["https://gitea.example.com/team/shop/issues/12", "/home/user/shop", "The tests pass", "Claude Code", 1]);
+  apply(doc, { do: "add", title: "New", list: "whenever", link: "https://example.com", from: "Codex" }, NOW);
+  apply(doc, { do: "done", title: "Login" }, NOW);
+  assert.match(format(doc), /- \[ \] New · since [\d-]+\n  Link: https:\/\/example\.com\n  From: Codex\n/);
+  assert.match(format(doc), /- \[x\] Login[^\n]*\n  Link: [^\n]*\n  Folder: [^\n]*\n  Done when: The tests pass\n/);
+  const asked = askFinished([goal], { name: "shop", git: [], said: [], own: { Login: ["commit: Fix"] } })[1].content;
+  assert.match(asked, /1\. Login\n   Done when: The tests pass\n   Git: commit: Fix\n   \[ \] Find it/);
+});
+
+test("nothing an agent suggests is taken as it is", () => {
+  const spaces = [{ name: "shop", folder: "/home/user/shop", machine: null }, { name: "api", folder: "/home/user/shop/api/", machine: null }, { name: "far", folder: "/srv", machine: "box" }];
+  const read = (goal) => readSuggestion(JSON.stringify({ from: "x", goals: [goal] }), spaces)?.changes[0];
+  assert.deepEqual([spaceOf("/home/user/shop/api/src", spaces)?.name, spaceOf("/home/user/shopping", spaces), spaceOf("/srv/a", spaces), spaceOf(null, spaces)], ["api", null, null, null]);
+  assert.equal(spaceOf("C:\\dev\\shop\\src", [{ name: "win", folder: "C:\\dev\\shop", machine: null }]).name, "win");
+  // Neither a line of its own nor what marks a project, a date or a tick.
+  assert.equal(read({ title: "A\n- [x] B · @api · done 2020-01-01" }).title, "A - [x] B - @api - done 2020-01-01");
+  const odd = read({ do: "remove", title: "A", link: "javascript:alert(1)", at: "soon", list: "done", steps: [1, "s"], project: "nowhere", ticked: true });
+  assert.deepEqual(odd, { do: "add", title: "A", list: "today", project: null, at: null, steps: ["s"], from: "x" });
+  for (const text of ["", "[]", "null", "{\"goals\":{}}", "{\"goals\":[{}]}", "{\"goals\":[null]}"]) assert.equal(readSuggestion(text, spaces), null);
+  assert.deepEqual(forOthers(parse(STEPS), {}, NOW, [readSuggestion("{\"goals\":[{\"title\":\"A\"}]}", spaces)]).suggested, [{ title: "A", project: null, from: "An agent" }]);
+});
+
+test("a link to an issue is recognised, and nothing that only looks like one", () => {
+  assert.deepEqual(issueOf({ title: "x", link: "https://Gitea.example.com:3000/team/shop/issues/12#issuecomment-3" }), { host: "gitea.example.com:3000", path: "/repos/team/shop/issues/12", number: 12 });
+  assert.equal(issueOf({ title: "Fix https://gitea.example.com/a/b/issues/3" }).number, 3);
+  for (const link of ["http://gitea.example.com/a/b/issues/3", "https://gitea.example.com@evil.example/a/b/issues/3", "https://gitea.example.com/a/../issues/3", "https://gitea.example.com/a/b/pulls/3", undefined]) assert.equal(issueOf({ title: "x", link }), null);
+  assert.deepEqual(["export GITEA_TOKEN=\"abc\"", "A=1\nGITEA_TOKEN=abc", "GITEA_TOKEN=", ""].map(parseToken), ["abc", "abc", null, null]);
 });
 
 test("what the model asks isn't a goal", () => {

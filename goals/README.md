@@ -32,6 +32,47 @@ Not yet; point at it to see which one.
 - **The terminal button** starts your most used agent in a tab named after the goal. It
   isn't told the goal.
 
+## Let agents suggest goals
+
+<img src="../docs/goals-agent.png" width="420" alt="The Goals button says 1 new, and the panel shows a goal from Claude Code with its issue, what shows that it is done and three steps, with the buttons Discard and Add">
+
+Tell any agent "put the Safari bug on my goals". What it suggests waits at the top of the
+panel, and the button says "1 new". Leave out a goal or a step with its ×, then click
+**Add** or **Discard**.
+
+Agents do this through a small MCP server, `mcp.mjs`, with one tool: `suggest_goals`. It
+can't read or change your list. (An agent that may run commands could still open
+`goals.md` like any file of yours; the server doesn't tell it of that file.)
+
+An agent knows more than you'd type, so a goal can also carry:
+
+- **A link**, such as its issue; the number in the panel opens it. When a Gitea issue is
+  closed, the goal looks done, without asking a model. This works for the hosts named in the
+  [Gitea](../gitea/README.md) button's settings, with that mod's token, and is looked up every five
+  minutes.
+- **A folder**, such as another worktree, where git is looked at too. It also tells which
+  project the goal is for.
+- **Done when**: what must be true, which the model goes by.
+
+To set it up, add the server to each agent. For Claude Code on macOS and Linux:
+
+```sh
+claude mcp add --scope user goals -- node "${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}/mods/goals/mcp.mjs"
+```
+
+On Windows (PowerShell):
+
+```powershell
+$app = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME }
+       elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME "herdr-app" }
+       else { Join-Path $HOME ".config\herdr-app" }
+claude mcp add --scope user goals '--' node (Join-Path $app "mods\goals\mcp.mjs")
+```
+
+Other agents need the same in their own settings: a local (stdio) server with the command
+`node` and the full path of `mcp.mjs`. Only agents on the computer Herdr runs on can
+suggest goals, not those on other machines.
+
 ## What it reads, and where that goes
 
 To see whether goals of a project are finished, it reads git's log of what was
@@ -39,6 +80,12 @@ committed, merged and pulled there since the goal was added, and the last 40 lin
 the terminals of that project's agents once they stop. These lines are kept in memory only.
 They go to Ollama and nowhere else; Ollama's cloud models are used only if you
 name one. A `host` on another computer gets them too.
+
+If a goal links to an issue on one of your Gitea hosts, it asks that host whether the issue
+is closed, with the `GITEA_TOKEN` from `~/.config/mcp-secrets.env`. No other host gets the
+token, whatever a link says. As in the Gitea mod, `curl` gets it as a command-line header,
+which other users of the same computer can see while it runs. What agents suggest waits in the
+folder `goals-inbox` beside `goals.md` until you answer.
 
 The goals are in `goals.md` in Herdr's folder (`~/.config/herdr-app`), which you and your
 agents can edit. Notes you add to it stay:
@@ -48,13 +95,16 @@ agents can edit. Notes you add to it stay:
 
 - [ ] Merge the export branch · @billing-api · 2026-06-10 15:00 · since 2026-06-09
 - [ ] Make the shop work on phones · @storefront
+  Link: https://gitea.example.com/team/storefront/issues/12
+  Done when: The fix is merged and the tests pass
   - [x] Try the cart on a phone
   - [ ] Try the new checkout on a phone
 ```
 
 Limits:
 
-- Only goals with a project, which is the name of an open space, are looked at.
+- Only goals with a project, which is the name of an open space, or with a Gitea issue are
+  looked at.
 - An agent whose tab is closed while it still works leaves only what git knows.
 - Nothing rings while Herdr is closed.
 
@@ -67,6 +117,8 @@ What is needed:
 | The panel | Herdr 0.1.21 or newer, and a layout that shows it |
 | Goals from what you type, and "Looks done" | [Ollama](https://ollama.com) running, with a model. Without it, each line you type becomes a goal as it is, and an indented one a step |
 | What was committed and merged | `git` on the PATH of the machine the project is on |
+| Goals from agents | [Node](https://nodejs.org) 20 or newer, and `mcp.mjs` [added to each agent](#let-agents-suggest-goals), on the computer Herdr runs on. Without it, only you add goals |
+| Seeing that a Gitea issue was closed | The [Gitea](../gitea/README.md) button with your host and `GITEA_TOKEN`, and `curl` on the PATH. Without it, such a goal is judged like the others |
 
 From the root of the checkout, run the commands for your OS. They stop if the mod is
 already installed.
@@ -132,10 +184,13 @@ Goals keeps what it knows in the shared `goals.today` key, so another mod can sh
     project: "billing-api", // the name of a space, or null
     list: "today", // or "whenever"
     at: "2026-06-10 15:00", // or null
+    link: "https://gitea.example.com/team/billing/issues/7", // or null
     done: false, // true: you ticked it off today
     looksDone: "Merged, and the tests pass", // why it looks finished, or null
     steps: [{ title: "Run the tests", done: true }],
   }],
+  // What agents suggested and you haven't answered yet.
+  suggested: [{ title: "Fix the checkout in Safari", project: "storefront", from: "Claude Code" }],
 }
 ```
 
@@ -146,4 +201,6 @@ missing, and it is as old as its `day` if Goals was taken out of the layout.
 
 Run `node --test` from this folder, and `herdr-app check goals` from the root of the
 checkout. Then open the panel, type something you want to do and press Enter: it shows
-the goals it made of it, and after **Apply** they are in the list and in `goals.md`.
+the goals it made of it, and after **Apply** they are in the list and in `goals.md`. If you
+added the MCP server, ask an agent to put something on your goals: within a few seconds the
+button says "1 new".

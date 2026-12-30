@@ -10,11 +10,13 @@
 // the agents and rings; without a button the panel does.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
-import { agents, appHome, checking, exec, hc, knownAgents, layout, notify, playSound, props, readTextFile, run, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
-import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, forOthers, format, gitDid, goalsOf, lastLines, linkIn, lookBack, open, parse, plainChanges, readChanges, readVerdicts, same, sayChange, sayTime, tidy, today, undoOf } from "./model.js";
+import { readdir, unlink } from "fs/promises";
+import { agents, appHome, checking, exec, hc, home, knownAgents, layout, notify, playSound, props, readTextFile, run, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
+import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, forOthers, format, gitDid, goalsOf, issueOf, lastLines, linkIn, lookBack, open, parse, parseToken, plainChanges, readChanges, readSuggestion, readVerdicts, same, sayChange, sayTime, tidy, today, undoOf } from "./model.js";
 import { HOST, ollama } from "./ollama.js";
 
-const HINTS = "goals.hints"; // title -> { seen: the evidence it's about, finished, why, no: you said not yet }
+// title -> { seen: the evidence it's about, finished, why, no: you said not yet, issue: when its issue was closed }
+const HINTS = "goals.hints";
 const RUNG = "goals.rung"; // title -> the time it rang for
 const GREETED = "goals.greeted"; // the last day whose look back you closed
 const TODAY = "goals.today"; // the goals for the button and for other mods, see forOthers() and the README
@@ -22,6 +24,7 @@ const PANEL = "goals-panel"; // the layout node the button shows and hides
 const LOOK_MS = 5000;
 const CHECK_GAP_MS = 20000; // between two looks at whether goals are finished
 const ASK_MS = 120000; // loading a large model takes a while
+const ISSUE_MS = 5 * 60000; // between two looks at whether issues are closed
 const UNDO_MS = 10000;
 const LATE_MS = 10 * 60000;
 // What a stored color name looks like, as on the Spaces panel's avatars.
@@ -44,6 +47,13 @@ function options() {
   return { ...props(), ...buttonOf(layout())?.content.props };
 }
 
+// The Gitea hosts you named for the Gitea mod's button. The token goes to these only, whatever
+// host a goal's link names.
+function giteaHosts(node = layout()) {
+  const own = node?.content?.mod === "gitea" && Array.isArray(node.content.props?.hosts) ? node.content.props.hosts : [];
+  return [...own.map((h) => String(h).trim().toLowerCase()).filter(Boolean), ...(node?.children ?? []).flatMap((n) => giteaHosts(n))];
+}
+
 export default class Goals extends View {
   init(_props, cx) {
     this.role = props()?.role ?? "panel";
@@ -55,6 +65,9 @@ export default class Goals extends View {
     this.reply = null; // { changes, answer, error } to what you typed
     this.talk = []; // what you and the model said about it, until you apply or discard it
     this.talkOf = null; // the file it was about
+    this.inbox = []; // what agents suggested: { file, from, changes, all: also those you left out }
+    this.gone = new Set(); // files you have answered
+    this.issuesAt = 0;
     this.removed = null; // what brings back what you removed last
     this.over = this.overStep = null; // what the pointer is on
     this.checking = null; // the project being looked at
@@ -78,6 +91,7 @@ export default class Goals extends View {
       if (!this.watches()) return;
       this.ring(cx);
       this.look(cx);
+      this.issues(cx);
     });
   }
 
@@ -91,7 +105,8 @@ export default class Goals extends View {
 
   // Tells the button and other mods; only what is new, as every mod draws itself again then.
   tell() {
-    const goals = forOthers(this.doc, shared(HINTS), Date.now());
+    // With what you left out: other copies don't know of it, and all have to tell the same.
+    const goals = forOthers(this.doc, shared(HINTS), Date.now(), this.inbox.map((s) => ({ ...s, changes: s.all })));
     if (!same(goals, shared(TODAY))) setShared(TODAY, goals);
   }
 
@@ -103,13 +118,15 @@ export default class Goals extends View {
     cx.spawn(async (cx) => {
       let text, error = null;
       try { text = await readTextFile(this.path()); } catch { error = "goals.md couldn't be read"; }
+      const news = await this.readInbox();
       const minute = Math.floor(Date.now() / 60000), known = this.loaded && error === this.error && (error || text === this.text);
-      if (known && minute === this.minute) return;
+      if (known && !news && minute === this.minute) return;
       this.minute = minute;
       this.error = error;
       if (!error && !known) {
         this.text = text;
         this.doc = parse(text);
+        this.issuesAt = 0;
         if (goalsOf(this.doc, "today").concat(goalsOf(this.doc, "whenever")).some((g) => g.ticked)) this.change([], cx);
       }
       this.loaded = true;
@@ -118,8 +135,35 @@ export default class Goals extends View {
     });
   }
 
+  // What agents left through mcp.mjs. True when that is something else than before.
+  async readInbox() {
+    const dir = `${appHome()}/goals-inbox`, found = [];
+    let files = [];
+    try { files = (await readdir(dir)).filter((f) => /^\d+-[0-9a-f]{8}\.json$/.test(f)).sort().slice(0, 50); } catch { /* no agent suggested anything yet */ }
+    for (const file of files) {
+      const known = this.inbox.find((s) => s.file === file);
+      if (known) { found.push(known); continue; }
+      const said = readSuggestion(await readTextFile(`${dir}/${file}`).catch(() => null), spaces());
+      if (said) found.push({ file, ...said, all: said.changes });
+    }
+    const next = found.filter((s) => !this.gone.has(s.file)), news = next.map((s) => s.file).join() !== this.inbox.map((s) => s.file).join();
+    this.inbox = next;
+    return news;
+  }
+
+  // Adds what is left of a suggestion, or nothing of it; its file goes once that is done.
+  answer(said, add, cx) {
+    this.gone.add(said.file);
+    this.inbox = this.inbox.filter((s) => s !== said);
+    this.change(add ? said.changes : [], cx, (ok) => {
+      if (ok) unlink(`${appHome()}/goals-inbox/${said.file}`).catch(() => {});
+      else this.gone.delete(said.file); // it comes back with the next look
+    });
+    cx.notify();
+  }
+
   // Changes the file as it is now, not as it was last read: an agent may have written to it.
-  change(changes, cx) {
+  change(changes, cx, then = () => {}) {
     cx.spawn(async (cx) => {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
@@ -130,9 +174,11 @@ export default class Goals extends View {
           if (text !== before) await writeTextFile(this.path(), text, before);
           Object.assign(this, { text, doc, error: null, loaded: true });
           this.tell();
+          then(true);
           return cx.notify();
         } catch { /* someone else wrote it meanwhile */ }
       }
+      then(false);
       this.error = "goals.md couldn't be written";
       cx.notify();
     });
@@ -191,17 +237,18 @@ export default class Goals extends View {
     this.endTalk(cx);
   }
 
-  // Leaves one change out of the proposal.
-  leaveOut(change, cx) {
-    const changes = this.reply.changes.filter((c) => c !== change);
-    if (!changes.length) return this.endTalk(cx);
-    this.reply = { ...this.reply, changes };    cx.notify();
+  // Leaves one change out of a proposal: the model's `this.reply`, or what an agent suggested.
+  leaveOut(from, change, cx) {
+    const changes = from.changes.filter((c) => c !== change);
+    if (!changes.length) return from.file ? this.answer(from, false, cx) : this.endTalk(cx);
+    from.changes = changes;
+    cx.notify();
   }
 
-  leaveOutStep(change, step, cx) {
+  leaveOutStep(from, change, step, cx) {
     const steps = change.steps.filter((s) => s !== step);
-    if (!steps.length && change.do === "steps") return this.leaveOut(change, cx);
-    this.reply = { ...this.reply, changes: this.reply.changes.map((c) => (c === change ? { ...c, steps } : c)) };
+    if (!steps.length && change.do === "steps") return this.leaveOut(from, change, cx);
+    from.changes = from.changes.map((c) => (c === change ? { ...c, steps } : c));
     cx.notify();
   }
 
@@ -244,28 +291,56 @@ export default class Goals extends View {
     });
   }
 
+  // Adds to what is known of goals, and forgets those that aren't open any more.
+  hint(news) {
+    const hints = shared(HINTS) ?? {};
+    setShared(HINTS, Object.fromEntries(open(this.doc).filter((g) => hints[g.title] || news[g.title]).map((g) => [g.title, { ...hints[g.title], ...news[g.title] }])));
+    this.tell();
+  }
+
+  // A goal whose Gitea issue was closed looks done; that needs no model.
+  issues(cx) {
+    if (options().suggest === false || !this.loaded || Date.now() - this.issuesAt < ISSUE_MS) return;
+    this.issuesAt = Date.now();
+    const hosts = giteaHosts(), goals = open(this.doc).map((g) => ({ title: g.title, issue: issueOf(g) })).filter((g) => g.issue && hosts.includes(g.issue.host)).slice(0, 30);
+    if (!goals.length) return;
+    cx.spawn(async (cx) => {
+      const token = parseToken(await readTextFile(`${home()}/.config/mcp-secrets.env`).catch(() => null)), news = {};
+      for (const { title, issue } of goals) {
+        try {
+          const r = await exec("curl", ["-s", "-f", "-m", "15", ...(token ? ["-H", `Authorization: token ${token}`] : []), `https://${issue.host}/api/v1${issue.path}`], { timeout: 20000 });
+          if (r.code !== 0) continue;
+          const { state, closed_at } = JSON.parse(r.stdout), before = (shared(HINTS) ?? {})[title]?.issue ?? null;
+          const closed = state === "closed" ? closed_at || "closed" : null;
+          if (closed && closed !== before) news[title] = { issue: closed, finished: true, why: `Issue #${issue.number} is closed`, no: false };
+          if (state === "open" && before) news[title] = { issue: null, finished: false, why: "" };
+        } catch { /* not reachable now; it is asked again later */ }
+      }
+      if (Object.keys(news).length) { this.hint(news); cx.notify(); }
+    });
+  }
+
   check(name, cx) {
     const space = spaces().find((s) => s.name === name), goals = open(this.doc).filter((g) => g.project === name);
     if (!goals.length) return;
     this.checking = name;
     cx.spawn(async (cx) => {
       try {
-        let git = [];
-        if (space?.folder) {
-          const r = await exec("git", GIT, { cwd: space.folder, on: space.machine, timeout: 10000 }).catch(() => null);
-          if (r?.code === 0) git = gitDid(r.stdout, Math.min(...goals.map((g) => dayStart(g.since ?? today(Date.now())))));
-        }
+        const gitIn = async (folder, on, of) => {
+          const r = await exec("git", GIT, { cwd: folder, on, timeout: 10000 }).catch(() => null);
+          return r?.code === 0 ? gitDid(r.stdout, Math.min(...of.map((g) => dayStart(g.since ?? today(Date.now()))))) : [];
+        };
+        const git = space?.folder ? await gitIn(space.folder, space.machine, goals) : [], own = {};
+        // A goal can have a folder of its own on this computer, such as another worktree.
+        for (const g of goals) if (g.folder && !(space && !space.machine && g.folder === space.folder)) own[g.title] = await gitIn(g.folder, null, [g]);
         const said = [...this.said.values()].filter((s) => s.project === name).slice(-4);
-        if (!git.length && !said.length) return;
-        const seen = hash(JSON.stringify([git, said])), hints = shared(HINTS) ?? {};
-        const asked = goals.filter((g) => hints[g.title]?.seen !== seen); // the same evidence isn't judged twice
+        const hints = shared(HINTS) ?? {}, seen = (g) => hash(JSON.stringify([git, said, ...(own[g.title]?.length ? [own[g.title]] : [])]));
+        // The same evidence isn't judged twice, and a closed issue needs no judging.
+        const asked = goals.filter((g) => (git.length || said.length || own[g.title]?.length) && hints[g.title]?.seen !== seen(g) && !(hints[g.title]?.issue && hints[g.title].finished && !hints[g.title].no));
         if (!asked.length) return;
         cx.notify();
-        const verdicts = readVerdicts(await this.ask(cx, askFinished(asked, { name, git, said }), VERDICTS), asked);
-        const kept = Object.fromEntries(Object.entries(shared(HINTS) ?? {}).filter(([title]) => open(this.doc).some((g) => g.title === title)));
-        for (const v of verdicts) kept[v.title] = { seen, finished: v.finished, why: v.why };
-        setShared(HINTS, kept);
-        this.tell();
+        const verdicts = readVerdicts(await this.ask(cx, askFinished(asked, { name, git, said, own }), VERDICTS), asked);
+        this.hint(Object.fromEntries(verdicts.map((v) => [v.title, { seen: seen(asked.find((g) => g.title === v.title)), finished: v.finished, why: v.why, no: false }])));
       } catch { /* No model, no suggestions: the box says so when you type. */ } finally {
         this.checking = null;
         this.checkedAt = Date.now();
@@ -289,12 +364,15 @@ export default class Goals extends View {
 
   // ---- What a click does ------------------------------------------------------------------------
 
+  browse(link) {
+    const platform = window()?.platform;
+    const [command, ...args] = platform === "macos" ? ["open"] : platform === "windows" ? ["rundll32", "url.dll,FileProtocolHandler"] : ["xdg-open"];
+    exec(command, [...args, link]).catch(() => notify({ title: "The link couldn't be opened", level: "error" }));
+  }
+
   show(goal) {
-    const link = linkIn(goal.title), platform = window()?.platform;
-    if (link) {
-      const [command, ...args] = platform === "macos" ? ["open"] : platform === "windows" ? ["rundll32", "url.dll,FileProtocolHandler"] : ["xdg-open"];
-      return void exec(command, [...args, link]).catch(() => notify({ title: "The link couldn't be opened", level: "error" }));
-    }
+    const link = linkIn(goal.title);
+    if (link) return this.browse(link);
     const agent = this.agentOf(goal), space = spaces().find((s) => s.name === goal.project);
     if (agent) run("pane.focus", { terminal: agent.address });
     else if (space) run("space.select", { id: space.id });
@@ -388,17 +466,18 @@ export default class Goals extends View {
     const agent = this.agentOf(goal), days = dayCount(goal.since, now), late = goal.at && new Date(goal.at.replace(" ", "T")).getTime() <= now;
     const id = `${list}-${goal.title}`, small = (text, c = t.dim) => div().flex_none().text_size(11).text_color(c).child(text);
     const status = agent && { working: ["Agent working", t.working], blocked: ["Agent needs you", t.blocked], done: ["Agent finished", t.done], idle: ["Agent idle", t.dim] }[agent.status];
-    const steps = goal.steps ?? [], ticked = steps.filter((s) => s.ticked).length;
+    const steps = goal.steps ?? [], ticked = steps.filter((s) => s.ticked).length, link = linkIn(goal.link ?? "");
     const more = [
       steps.length > 0 && small(`${ticked}/${steps.length}`, t.muted),
       goal.project && h_flex().flex_initial().min_w(0).gap(5).items_center().child(div().size(7).rounded(2.5).flex_none().bg(fill)).child(div().min_w(0).truncate().text_size(11).text_color(t.muted).child(goal.project)),
       goal.at && h_flex().flex_none().gap(3).items_center().child(this.icon("clock", 10, late ? t.blocked : t.dim)).child(small(sayTime(goal.at, now), late ? t.blocked : t.muted)),
+      link && small(issueOf(goal) ? `#${issueOf(goal).number}` : "Link", t.done).id(`link-${id}`).cursor_pointer().tooltip(link).on_click((_e, cx) => { cx.stop_propagation(); this.browse(link); }),
       status && small(status[0], status[1]),
       days > 1 && small(`day ${days}`),
     ].filter(Boolean);
     return this.hovers(v_flex().id(`goal-${id}`), "over", id).flex_none().w_full().px(8).py(6).gap(5).rounded(8).cursor_pointer()
       .when(Boolean(hint), (el) => el.bg(t.surface).border(1).border_color(t.border)).hover((s) => s.bg(t.hover))
-      .tooltip(linkIn(goal.title) ? "Open the link" : agent ? "Show its agent" : space ? "Show its space" : goal.title).on_click(() => this.show(goal))
+      .tooltip(linkIn(goal.title) ? "Open the link" : goal.check ? `Done when: ${goal.check}` : agent ? "Show its agent" : space ? "Show its space" : goal.title).on_click(() => this.show(goal))
       .child(h_flex().w_full().gap(9).items_start()
         .child(div().id(`tick-${id}`).mt(2).size(15).flex_none().rounded_full().border(1.5).border_color(hint ? t.done : t.idle).flex().items_center().justify_center()
           .tooltip("Done").hover((s) => s.bg(t.raised)).on_click((_e, cx) => { cx.stop_propagation(); this.change([{ do: "done", title: goal.title }], cx); })
@@ -449,25 +528,30 @@ export default class Goals extends View {
       .child(h_flex().w_full().justify_end().child(this.button(t, "greeted", "Start the day", true, (cx) => { setShared(GREETED, today(now)); cx.notify(); })));
   }
 
-  // What the model made of what you typed: nothing changes before you say so.
-  proposal(t, now) {
-    const { changes, answer, error } = this.reply;
-    const close = (cx) => this.endTalk(cx);
+  // What the model made of what you typed, or what an agent suggested (it has a `file`): nothing
+  // changes before you say so.
+  proposal(t, said, now) {
+    const { changes, answer, error, file, from } = said, id = file ?? "reply";
+    const close = (cx) => (file ? this.answer(said, false, cx) : this.endTalk(cx));
+    // What an agent says about a goal, so that you see what you add.
+    const about = (c) => [c.link, c.folder && spaces().find((s) => s.name === c.project)?.folder !== c.folder && c.folder, c.check && `Done when: ${c.check}`].filter(Boolean);
     return this.card(t).mx(0).mb(0)
+      .when(Boolean(from), (el) => el.child(div().w_full().truncate().text_size(11.5).font_semibold().text_color(t.done).child(`From ${from}`)))
       .when(Boolean(error), (el) => el.child(div().w_full().text_size(11.5).line_height("16px").text_color(t.working).child(`${error}.`)))
       .when(Boolean(answer), (el) => el.child(div().w_full().text_size(12.5).line_height("18px").text_color(t.foreground).child(answer)))
       .children(changes.map((c, i) => {
         const s = sayChange(c, now);
         const head = h_flex().w_full().gap(8).items_start().child(div().w(10).flex_none().text_size(12.5).font_semibold().text_color(t.done).child(s.sign))
-          .child(v_flex().flex_1().min_w(0).child(div().w_full().text_size(12.5).line_height("17px").text_color(t.foreground).child(s.text)).child(div().text_size(11).text_color(t.dim).child(s.more)))
-          .child(this.action(t, `out-${i}`, "x", "Leave this out", (cx) => this.leaveOut(c, cx)));
+          .child(v_flex().flex_1().min_w(0).child(div().w_full().text_size(12.5).line_height("17px").text_color(t.foreground).child(s.text)).child(div().text_size(11).text_color(t.dim).child(s.more))
+            .children(about(c).map((text) => div().w_full().text_size(11).line_height("15px").text_color(t.dim).child(text))))
+          .child(this.action(t, `out-${id}-${i}`, "x", "Leave this out", (cx) => this.leaveOut(said, c, cx)));
         return v_flex().flex_none().w_full().gap(3).child(head).children((c.steps ?? []).map((step, n) => h_flex().w_full().pl(18).gap(8).items_start()
           .child(div().mt(3).size(11).flex_none().rounded(3).border(1.5).border_color(t.idle))
           .child(div().flex_1().min_w(0).text_size(12).line_height("17px").text_color(t.muted).child(step))
-          .child(this.action(t, `out-${i}-${n}`, "x", "Leave this step out", (cx) => this.leaveOutStep(c, step, cx)))));
+          .child(this.action(t, `out-${id}-${i}-${n}`, "x", "Leave this step out", (cx) => this.leaveOutStep(said, c, step, cx)))));
       }))
       .child(h_flex().w_full().gap(6).justify_end()
-        .when(changes.length > 0, (el) => el.child(this.button(t, "discard", "Discard", false, close)).child(this.button(t, "apply", changes.length === 1 ? "Apply" : `Apply all ${changes.length}`, true, (cx) => this.accept(cx))))
+        .when(changes.length > 0, (el) => el.child(this.button(t, `discard-${id}`, "Discard", false, close)).child(this.button(t, `apply-${id}`, `${file ? "Add" : "Apply"}${changes.length === 1 ? "" : ` all ${changes.length}`}`, true, (cx) => (file ? this.answer(said, true, cx) : this.accept(cx)))))
         .when(!changes.length, (el) => el.child(this.button(t, "close", "OK", false, close))));
   }
 
@@ -478,7 +562,7 @@ export default class Goals extends View {
       .when(Boolean(said), (el) => el.child(div().flex_none().w_full().px(10).max_h(48).overflow_hidden().text_size(11.5).line_height("16px").text_color(t.dim).child(said)))
       .when(this.busy, (el) => el.child(h_flex().flex_none().px(4).py(4).gap(8).items_center()
         .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)).child(div().text_size(12).text_color(t.dim).child("Sorting it…"))))
-      .when(Boolean(this.reply), (el) => el.child(this.proposal(t, now)));
+      .when(Boolean(this.reply), (el) => el.child(this.proposal(t, this.reply, now)));
   }
 
   // Grows with what is in it. Enter sends.
@@ -491,20 +575,22 @@ export default class Goals extends View {
         .when(ready, (el) => el.cursor_pointer()).on_click((_e, cx) => this.submit(cx)).child("↑"));
   }
 
-  // The button by the tabs: how far today is, or in color how many goals look done, until you
-  // have answered for each.
+  // The button by the tabs: how far today is, or in color how many goals look done or were
+  // suggested by agents, until you have answered for each.
   toggle(t) {
-    const panel = find(layout(), PANEL), on = panel && !panel.hidden, goals = shared(TODAY)?.goals ?? [];
+    const panel = find(layout(), PANEL), on = panel && !panel.hidden, { goals = [], suggested = [] } = shared(TODAY) ?? {};
     const now_ = goals.filter((g) => g.list === "today"), done = now_.filter((g) => g.done).length, looks = goals.filter((g) => g.looksDone);
-    const color = looks.length ? t.solid_foreground : on ? t.foreground : t.muted;
+    const all = looks.length + suggested.length, titles = (of) => of.map((g) => g.title).join(", ");
+    const says = !all ? "Goals" : !looks.length ? `${all} new` : suggested.length ? `${all} to check` : all === 1 ? "1 looks done" : `${all} look done`;
+    const color = all ? t.solid_foreground : on ? t.foreground : t.muted;
     return h_flex().size_full().px(4).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .child(h_flex().id("toggle-goals").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12).cursor_pointer()
-        .bg(looks.length ? t.done : on ? t.selected : t.chrome).text_color(color)
-        .when(!looks.length, (el) => el.hover((s) => s.bg(t.hover))).when(looks.length > 0, (el) => el.font_medium())
-        .tooltip(looks.length ? `Looks done: ${looks.map((g) => g.title).join(", ")}` : "Goals")
+        .bg(all ? t.done : on ? t.selected : t.chrome).text_color(color)
+        .when(!all, (el) => el.hover((s) => s.bg(t.hover))).when(all > 0, (el) => el.font_medium())
+        .tooltip([looks.length && `Looks done: ${titles(looks)}`, suggested.length && `Suggested: ${titles(suggested)}`].filter(Boolean).join(". ") || "Goals")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("layout.toggle", { id: PANEL }))
-        .child(this.icon("circle-check", 14, color)).child(!looks.length ? "Goals" : looks.length === 1 ? "1 looks done" : `${looks.length} look done`)
-        .when(!looks.length && now_.length > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(`${done}/${now_.length}`))));
+        .child(this.icon("circle-check", 14, color)).child(says)
+        .when(!all && now_.length > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(`${done}/${now_.length}`))));
   }
 
   render() {
@@ -525,7 +611,8 @@ export default class Goals extends View {
       .when(Boolean(this.removed), (el) => el.child(this.undoLine(t)))
       .when(Boolean(back), (el) => el.child(this.greeting(t, back, now)))
       .child(v_flex().id("goals-list").flex_1().min_h(0).px(8).pb(90).overflow_y_scroll()
-        .when(this.loaded && !now_.length && !whenever.length && !done.length, (el) => el.child(note("Nothing yet. Say above what you want to do today, in your own words.")))
+        .children(this.inbox.map((said) => div().flex_none().w_full().pb(8).child(this.proposal(t, said, now))))
+        .when(this.loaded && !this.inbox.length && !now_.length && !whenever.length && !done.length, (el) => el.child(note("Nothing yet. Say above what you want to do today, in your own words.")))
         .when(now_.length + done.length > 0, (el) => el.child(heading("Today")))
         .children(now_.map((g) => this.row(t, g, "today", now)))
         .children(done.map((g) => this.finished(t, g)))

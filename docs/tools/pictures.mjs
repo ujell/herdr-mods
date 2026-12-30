@@ -238,6 +238,23 @@ const SCENES = {
     });
     return page(`<div style="display:flex;gap:16px">${morning}${said}${later}</div>`, 1148, 520);
   },
+  // What an agent suggested, before you add it.
+  async "goals-agent"() {
+    world();
+    const { today, readSuggestion } = await load("goals/model.js"), date = today(NOW);
+    H.files["/app/goals.md"] = `## Today\n\n- [ ] Merge the export branch · @billing-api · since ${date}\n\n## Whenever\n\n## Done\n`;
+    H.shared["goals.greeted"] = date;
+    H.layout = { id: "root", children: [{ id: "goals-panel" }] };
+    const v = await start("goals"), said = readSuggestion(JSON.stringify({ from: "claude-code", goals: [{
+      title: "Fix the checkout in Safari", project: "storefront", link: "https://gitea.example.com/team/storefront/issues/12", done_when: "The fix is merged and the Safari tests pass",
+      steps: ["Find why the pay button stays grey", "Fix the pay button in Safari", "Add a Safari test for the checkout"],
+    }] }), H.spaces);
+    v.inbox = [{ file: "1-0.json", ...said, all: said.changes }];
+    v.tell();
+    const toggle = (await start("goals", { role: "toggle" }));
+    v.tell();
+    return page(`<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end"><div style="width:122px;height:44px">${toggle.render(cx).html()}</div>${frame(v.render(cx).html(), 420, 380)}</div>`, 420, 432);
+  },
   // The button by the tabs, and the panel it opens beside the terminal.
   async "goals-window"() {
     world();
