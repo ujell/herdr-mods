@@ -78,7 +78,7 @@ lamp the branch and counts; the books the percentage.
 `cmd-j` and `cmd-shift-j`, in the settings panel or in `keys.json`.
 
 **What moves:** people walk along the corridor (never longer than 3 seconds; from far away they run), the cat
-runs to the agent you switch to (at most 1.5 seconds), a courier fetches a parcel after a push,
+runs to the agent you switch to (at most 1.5 seconds) or jumps onto the rack of a plain terminal, a courier fetches a parcel after a push,
 and a janitor empties the bin. Two agents in one folder with uncommitted changes get a tangled cable
 between their desks and glare at each other. Everything else changes picture at most four times a second. With a
 location set, the office follows the sun and the weather there. It dresses up for 28 festive days.

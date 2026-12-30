@@ -72,8 +72,8 @@ It follows your sun, your weather and the calendar:
   Claude needs.
 - A ginger cat sits with whoever's terminal you're looking at, the one with the focus: before
   their desk or in the waiting room. Switch to another, and it runs there. For a terminal
-  without an agent it sits at its rack, for a tab opened on a subagent with that subagent's
-  agent. Every other machine's office has a cat of its own, which goes with its style: a gray
+  without an agent it jumps onto its server rack, and leaps from rack to rack when they
+  stand side by side. For a tab opened on a subagent it sits with that subagent's agent. Every other machine's office has a cat of its own, which goes with its style: a gray
   tabby, a tuxedo cat, a Siamese, a calico or a white one. None leaves its building: when
   you aren't looking at anyone there, it curls up and sleeps. The ginger one goes to its bed
   for that, in the waiting room.

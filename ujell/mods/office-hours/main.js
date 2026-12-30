@@ -14,6 +14,7 @@ import { SIZE, STRIPS, SHEETS, PEOPLE_PER_OUTFIT, HATS_FIT, NOD } from "./assets
 import { day, decorations, lookAt } from "./calendar.js";
 import { CHECKS, Checks } from "./checks.js";
 import { leftWaiting, outOfQuota, settled, withTasks } from "./claude.js";
+import { goalOf, legsTo, samePlace } from "./cat.js";
 import { dress, fit, hatOf, inSeason, light, row, shines } from "./festive.js";
 import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tagLeft } from "./folders.js";
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
@@ -51,9 +52,7 @@ const SEAT_W = 22;
 const DOOR_W = 22;
 const SPEED = 5 / 120;    // walking, u per ms
 const CAT_Y = 65;        // the office cat's feet, in the corridor
-const CAT_SPEED = 0.12, CAT_MS = 1500; // it runs, and is never longer on the way than this
 const CAT_BED_MS = 2000; // so long after you looked away it goes to bed
-const CAT_HOP_MS = 250;  // from the corridor to its bed, or back
 const BED_X = 5, BED_Y = 48; // its bed in the waiting room: from the room's left, and its bottom
 const TRIP_MS = 3000;    // no trip takes longer: farther ones go faster,
 const RUN_FROM = 1.6;     // and from this many times walking speed, they run
@@ -105,6 +104,7 @@ const VASES = ["vase-pink", "vase-yellow", "vase-blue"];
 // Terminals that aren't agents: a server rack each, at the end of their space's
 // room, its lights blinking while a command runs.
 const RACK_W = 14;           // a rack's place
+const RACK_Y = 47;           // and its bottom
 const RACK_MAX = 3;          // racks shown in a room; more get a "+N"
 // The git status of each agent's folder: a lamp on the floor right of its desk.
 const GIT_W = 8;             // the desk's place grows by this for it
@@ -768,47 +768,47 @@ export default class OfficeRooms extends View {
   }
 
   // Every office has a cat of its own, which never leaves it. It sits on the corridor's floor
-  // before whoever's terminal you're looking at, its middle at xu, and runs there when that
-  // changes. With nobody there to look at (null) it goes to its bed after a moment and sleeps, or
-  // without a bed sleeps where it is, at first in the hall.
+  // before whoever's terminal you're looking at, or on top of the rack of one without an agent,
+  // and runs there when that changes. With nobody there to look at (`at` null) it goes to its bed
+  // after a moment and sleeps, or without a bed sleeps where it is, at first in the hall.
   // `office`: { machine (null: this one), coat, x0, x1, home (the middle of its bed or the hall),
   // bed (whether it has one) }; the cat's x is counted from x0, as the other machines' offices
-  // move when something before them grows.
-  catAt(office, xu, cx) {
+  // move when something before them grows. `at`: { x (its middle), on } (see cat.js); `racks`: the
+  // middles of the office's racks.
+  catAt(office, at, racks, cx) {
     const { machine, coat, x0, x1, home, bed } = office, key = machine ?? "", cat = `office-cat-${coat}`;
-    // x null: at home; up: in its bed, or on the hop there, not in the corridor.
-    const c = this.cats[key] ??= { x: xu === null ? null : xu - x0, up: Boolean(bed) && xu === null, dir: 1, dur: 1, moving: false };
-    const to = xu !== null ? xu - x0 : bed ? null : c.x;
+    const seen = at && { x: at.x - x0, on: at.on ?? null };
+    const c = this.cats[key] ??= { ...(seen ?? { x: null, on: bed ? "bed" : null }), dir: 1, dur: 1, moving: false };
+    const { to, now } = goalOf(c, seen, bed, (x) => racks.some((r) => r - x0 === x));
     const S = this.S, W = SIZE[`${cat}-walk-r`][0], H = SIZE[`${cat}-r`][1];
     const x = c.x === null ? home : Math.max(x0 + W / 2, Math.min(x1 - W / 2, x0 + c.x));
     // Render may not re-render itself: it sets off from a timer.
-    if (to === c.x) c.next = undefined;
-    else if (to !== c.next) {
+    const there = samePlace(to, c);
+    if (there) c.next = undefined;
+    else if (!c.next || !samePlace(to, c.next)) {
       c.next = to;
-      cx.timer.after(to === null ? CAT_BED_MS : 0, (cx) => {
-        if (this.cats[key] === c && c.next === to) this.runCat(key, x - x0, to, home - x0, cx);
+      cx.timer.after(now ? 0 : CAT_BED_MS, (cx) => {
+        if (this.cats[key] === c && c.next === to) this.runCat(key, to, (to.x ?? home - x0) - (x - x0), cx);
       });
     }
-    const side = c.dir > 0 ? "r" : "l", asleep = xu === null && to === c.x && !c.moving;
+    const side = c.dir > 0 ? "r" : "l", asleep = !at && there && !c.moving;
     const name = c.moving ? `${cat}-walk-${side}` : asleep ? `${cat}-sleep` : `${cat}-${side}`;
     const [w, h] = SIZE[name];
     const whose = machine ? `${machine}'s cat` : "The office cat";
-    const up = asleep && bed ? 3 : 0; // on the cushion
+    const up = asleep && c.on === "bed" ? 3 : 0; // on the cushion
+    const feet = { bed: BED_Y - 1, rack: RACK_Y - SIZE.rack[1] + 1 }[c.on] ?? CAT_Y;
     // One box for all it does, so that it glides on from where it is.
-    return div().id(`office-cat-${key}`).absolute().left(this.ox + (x - W / 2) * S).top(this.oy + ((c.up ? BED_Y - 1 : CAT_Y) - H) * S).w(W * S).h(H * S)
+    return div().id(`office-cat-${key}`).absolute().left(this.ox + (x - W / 2) * S).top(this.oy + (feet - H) * S).w(W * S).h(H * S)
       .transition("left", { duration: c.dur, easing: "linear" }).transition("top", { duration: c.dur, easing: "linear" })
-      .tooltip(asleep ? `${whose}, asleep` : xu === null ? `${whose}, off to bed` : `${whose}, with the one you're looking at`)
+      .tooltip(asleep ? `${whose}, asleep` : !at ? `${whose}, off to bed` : `${whose}, with the one you're looking at`)
       .child(div().absolute().left((W - w) / 2 * S).top((H - h - up) * S).w(w * S).h(h * S).child(this.figure(name)));
   }
 
-  // To x, or to its bed (null): out of the bed first, along the corridor, and into the bed last.
-  runCat(key, from, x, home, cx) {
-    const was = this.cats[key], way = (x ?? home) - from, dir = way > 0 ? 1 : -1;
-    const legs = [{ x, up: false, dur: Math.max(200, Math.min(CAT_MS, Math.abs(way) / CAT_SPEED)) }];
-    if (was.up) legs.unshift({ x: was.x, up: false, dur: CAT_HOP_MS });
-    if (x === null) legs.push({ x, up: true, dur: CAT_HOP_MS });
+  // To a place (see cat.js) that is `way` from here.
+  runCat(key, to, way, cx) {
+    const was = this.cats[key], dir = Math.sign(way) || was.dir;
     const go = ([leg, ...rest], cx) => {
-      const c = this.cats[key] = { ...leg, dir, moving: true, next: x };
+      const c = this.cats[key] = { ...leg, dir, moving: true, next: to };
       cx.notify();
       cx.timer.after(leg.dur, (cx) => {
         if (this.cats[key] !== c) return; // off to someone else already
@@ -817,7 +817,7 @@ export default class OfficeRooms extends View {
         cx.notify();
       });
     };
-    go(legs, cx);
+    go(legsTo(was, to, way), cx);
   }
 
   // A rectangle in art pixels.
@@ -1357,7 +1357,8 @@ export default class OfficeRooms extends View {
     // Whoever writes has a sheet before them, in the laptop's place.
     const sheetAt = (cxU) => this.img("written-sheet", cxU - 9, DESK_TOP - 5);
     const looking = lookingAt();
-    let lookedAt = null; // { x, machine }: the middle of its place and whose office that's in, when it has one
+    let lookedAt = null; // { x, on, machine }: the middle of its place, "rack" for on top of one, and whose office that's in, when it has one
+    const rackTops = []; // { x, machine }: every rack's middle
     // Settled: what's there in the first seconds was there before; after that,
     // newcomers come in through the door and things fade in.
     const settled = this.started && Date.now() - this.bornAt > 4000;
@@ -1714,15 +1715,18 @@ export default class OfficeRooms extends View {
         const busy = t.task || (t.program && !t.program.shell);
         const x = x0 + k * RACK_W + 1;
         const what = t.program?.name ?? "shell";
-        if (t.address === looking) lookedAt = { x: x + rw / 2, machine: r.space.machine ?? null };
-        out.push(this.box(x, 47 - rh, rw, rh).id(`rack-${t.address}`)
+        const top = { x: x + rw / 2, machine: r.space.machine ?? null };
+        rackTops.push(top);
+        if (t.address === looking) lookedAt = { ...top, on: "rack" };
+        out.push(this.box(x, RACK_Y - rh, rw, rh).id(`rack-${t.address}`)
           .tooltip(t.task ? `${r.space.name} · in the background: ${t.task}` : busy ? `${r.space.name} · running ${what}` : `${r.space.name} · ${what}, waiting for a command`)
           .when(Boolean(t.tab), (el) => el.cursor_pointer().on_click(() => openTab(t)))
           .child(this.picture(busy ? "rack-busy" : "rack").size_full()));
       });
       const more = r.terms.length - n;
       if (more > 0) {
-        out.push(this.box(x0 + (n - 1) * RACK_W, 47 - rh - 7, RACK_W, 6).flex().items_center().justify_center().child(
+        const cat = r.terms[n - 1].address === looking ? 13 : 0; // over the cat's ears
+        out.push(this.box(x0 + (n - 1) * RACK_W, RACK_Y - rh - 7 - cat, RACK_W, 6).flex().items_center().justify_center().child(
           div().px(S).h(6 * S).flex().items_center().bg("#ffffff").border_1().border_color(OUTLINE).rounded(2 * S)
             .text_size(Math.max(9, textSize - 2)).font_bold().text_color("#2b2020").whitespace_nowrap()
             .tooltip(r.terms.slice(n).map((t) => t.task ?? t.program?.name ?? "shell").join(", ")).child(`+${more}`)));
@@ -2482,10 +2486,10 @@ export default class OfficeRooms extends View {
     const cats = [
       { machine: null, coat: "ginger", x0: 0, x1: lay.waitX + waitW, home: bedX, bed: true },
       ...lay.buildings.map((b) => ({ machine: b.name, coat: b.style.cat, x0: b.hall, x1: b.end, home: b.hall + LOBBY_W / 2 })),
-    ].map((o) => this.catAt(o, lookedAt?.machine === o.machine ? lookedAt.x : null, cx));
+    ].map((o) => this.catAt(o, lookedAt?.machine === o.machine ? lookedAt : null, rackTops.filter((r) => r.machine === o.machine).map((r) => r.x), cx));
     couchFront.push(this.img("cat-bed", bedX - bedW / 2, BED_Y - bedH));
     // In it, the cat is in the dark like the rest of the room when the lights are off.
-    if (this.cats[""].up && !this.cats[""].moving) couchFront.push(cats.shift());
+    if (this.cats[""].on === "bed" && !this.cats[""].moving) couchFront.push(cats.shift());
     couchFront.push(this.img("cat-bed-front", bedX - bedW / 2, BED_Y - bedH));
     // With nobody in an office (the last one out turns off the lights) its hall and corridor
     // are dim, cat and all. The rooms there have the lights off already.
