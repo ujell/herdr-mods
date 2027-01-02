@@ -417,6 +417,15 @@ SCENES["office-work"] = async () => {
   v.ticks = 12; // The page goes over.
   return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
 };
+// A machine out of reach for long: its office is gone, and there's a dish in the garden.
+SCENES["office-dish"] = async () => {
+  H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+  const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, order: ["coffee"], offline: [{ name: "build-box", minutes: 180 }], today: { done: 7, commits: 3, waited: 20 },
+    spaces: [{ id: "d1", name: "storefront" }, { id: "d2", name: "billing" }, { id: "x", name: "jobs", machine: "build-box" }],
+    agents: [["d1", "working", "claude"], ["d1", "idle", "google/gemma"], ["d2", "working", "openai/gpt-6.1-sol"]].map(([space, status, model]) => ({ space, status, model, age: 20, app: model === "claude" ? "claude-code" : "opencode" })) } });
+  v.size = { width: 1200, height: 160 };
+  return page(frame(v.render(cx).html(), 1200, 160, "border:0;border-radius:9px"), 1200, 160);
+};
 // Crowded: bunks and cabinets, and narrower still, a sign for who is out of sight.
 SCENES["office-long"] = async () => {
   const spaces = [["a", "storefront"], ["b", "billing"], ["c", "search"], ["x", "jobs", "build-box"], ["y", "ml", "gpu-box"]].map(([id, name, machine]) => ({ id, name, ...(machine ? { machine } : {}) }));

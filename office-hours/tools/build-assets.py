@@ -573,6 +573,30 @@ def cabinet(drawers):
     return painted(18, h, rects)
 
 
+def dish():
+    """A satellite dish in the garden, for the machines that are out of reach; its light is at 13, 2."""
+    return sprite([
+        ".kk...............",
+        "kwwk.........kk...",
+        "kwswk.......krrk..",
+        "kwsswk......krrk..",
+        "kwssswk....akkk...",
+        "kwsssswk..a.......",
+        ".kwsssswka........",
+        ".kwssssswk........",
+        "..kwsssssswk......",
+        "...kwwssssswk.....",
+        "....kkwwwwwwwk....",
+        "......kkkkkkk.....",
+        ".......kggk.......",
+        ".......kggk.......",
+        ".......kggk.......",
+        "......kkggkk......",
+        ".....kgggggGk.....",
+        "....kkkkkkkkkk....",
+    ], {"k": "#3a2a26", "w": "#f4f6fa", "s": "#c3cad6", "a": "#6b7488", "r": "#e5484d", "g": "#8a93a5", "G": "#6b7488"})
+
+
 def bunks(high):
     """Beds above each other, 15 each, with a ladder; main.js puts sleepers and blankets in."""
     h = high * 15 + 2
@@ -1438,6 +1462,8 @@ THING_SHEETS = {
     "s-manager": (*(f"manager-{anim}" for anim in C.MANAGER_ANIMATIONS), "manager-desk", "manager-chair", "done-sign", "goal-star"),
     # Only when it's short of room.
     "s-squeeze": (*(f"cabinet-{n}" for n in range(1, 5)), "bunks-2", "bunks-3"),
+    # Only with machines out of reach for long.
+    "s-dish": ("dish",),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
     "s-dog": ("dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "dog-sleep"),
@@ -1661,6 +1687,7 @@ def main():
     save_strip("dog-walk-r", walk, 180, sizes)
     save_strip("dog-walk-l", flip(walk), 180, sizes)
     save_still("dog-sleep", dog("sleep"), sizes)
+    save_still("dish", dish(), sizes)
     save_still("doghouse", doghouse(False), sizes)
     save_still("doghouse-dog", doghouse(True), sizes)
     for name, sit, walk, step, sleep in (

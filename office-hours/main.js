@@ -24,6 +24,7 @@ import { BUNKS_GAP, BUNKS_W, DRAWERS, LEFT_MS, Level, SQUEEZED, atStations, awak
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
 import { Troubles } from "./trouble.js";
 import { Waits, long } from "./waits.js";
+import { AWAY, GONE_MS, awaySince, howLong, nextGone, offline } from "./away.js";
 import { booksOf, contextOf, contextTip, doingOf, doingPose, doingText } from "./work.js";
 
 // The ujell-core mod while it runs, else null: see ../ujell-core/core.js. The office is open
@@ -299,7 +300,7 @@ function demo() {
   return { spaces: sp.map((s) => ({ machine: null, ...s })), agents: ag, terminals: terms, only: d.only === true, today: d.today,
     goals: Array.isArray(d.goals) ? d.goals : null, checking: d.checking ?? null,
     connected: Number.isFinite(d.connected) ? d.connected : undefined,
-    offline: Array.isArray(d.offline) ? d.offline : [] };
+    offline: (Array.isArray(d.offline) ? d.offline : []).map((m) => (typeof m === "string" ? [m, OPENED] : [m.name, OPENED - m.minutes * 60000])) };
 }
 
 function hashOf(text) {
@@ -752,6 +753,8 @@ export default class OfficeRooms extends View {
   // Counts whose turn or wait has ended, for the whiteboard.
   count() {
     if (demo().only) return;
+    const since = awaySince(hostMachines(), shared(AWAY), Date.now());
+    if (since) setShared(AWAY, since);
     this.checkOn(Date.now());
     this.keepChecks();
     const now = Date.now(), viewing = viewers(), kept = record(shared(TODAY), now);
@@ -917,12 +920,12 @@ export default class OfficeRooms extends View {
       return { ...a, context: contextOf(a, { ...from, opencode: contexts }), doing: doingOf(a, { ...from, opencode: does }) };
     };
     // Herdr keeps the agents of a machine that can't be reached, as they were: they leave.
-    const away = new Set([...fake.offline, ...hostMachines().filter((h) => h.name && h.layout === "unavailable").map((h) => h.name)]);
+    const away = new Map([...fake.offline, ...(fake.only ? [] : offline(hostMachines(), shared(AWAY), now))]);
     const unlessChecked = (a) => (this.checks.waiting(a) ? { ...a, status: "done" } : a);
     const everyone = [...real, ...fake.agents].filter((a) => !away.has(machineOf.get(a.space)))
       .map((a) => withWork(unlessChecked(withQuota(a, machineOf.get(a.space), now))));
     const place = (a) => (this.trip[a.address] ? (this.trip[a.address].to === "desk" ? "coming" : null) : this.spot[a.address] === "desk" ? "desk" : null);
-    const due = [this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now), this.waits.look(everyone, now), looking].filter((ms) => ms !== null);
+    const due = [this.troubles.look(everyone, fake.only ? undefined : fromCore(ERRORS), place, now), this.waits.look(everyone, now), looking, nextGone(away, now)].filter((ms) => ms !== null);
     this.changeDue = due.length ? Math.min(...due) : null;
     const list = everyone.filter((a) => !machineOf.get(a.space) || AT_WORK.has(a.status) || this.troubles.stays(a, now));
     const bySpace = new Map();
@@ -974,9 +977,13 @@ export default class OfficeRooms extends View {
       let k = hashOf(name) % STYLES.length;
       for (let i = 0; i < STYLES.length && used.has(k); i++) k = (k + 1) % STYLES.length;
       used.add(k);
-      return { name, ...m, style: STYLES[k], offline: away.has(name) };
+      const since = away.get(name) ?? null;
+      return { name, ...m, style: STYLES[k], offline: since !== null, since, gone: since !== null && now - since >= GONE_MS };
     });
-    return { list, rooms, free, machines: out, repo };
+    // Those out of reach for long have no office here, unless you want to see them.
+    const gone = out.filter((m) => m.gone);
+    if (!gone.length) this.showGone = false;
+    return { list, rooms, free, machines: this.showGone ? out : out.filter((m) => !m.gone), gone, repo };
   }
 
   // Agents whose turn ended (done or idle) may have left a task running in the
@@ -1127,7 +1134,7 @@ export default class OfficeRooms extends View {
       }
       const closed = !inner.length && (level.halls || !hasHall); // the dark room
       if (closed) ix += CLOSED_W + DIVIDER;
-      buildings.push({ name: m.name, x: ax, hall, hasHall, closed, end: ix - DIVIDER, rooms: inner, free: m.free, style: m.style, offline: m.offline });
+      buildings.push({ name: m.name, x: ax, hall, hasHall, closed, end: ix - DIVIDER, rooms: inner, free: m.free, style: m.style, offline: m.offline, since: m.since, gone: m.gone });
       ax = ix - DIVIDER;
     }
     return { placed, lobbyX, lobbyW, standX, managerX, waitX, waitMin, stations, buildings, annexW: ax };
@@ -1297,7 +1304,7 @@ export default class OfficeRooms extends View {
 
   render(cx) {
     const { width: W, height: H } = this.size;
-    const { list, rooms, free, machines, repo } = this.plan();
+    const { list, rooms, free, machines, gone: lost, repo } = this.plan();
     const now = Date.now(), { troubles, waits } = this;
     // Draw again when someone in trouble, or waiting for you, does the next thing.
     if (this.changeDue !== null && (this.changeAt <= now || this.changeAt > now + this.changeDue + 50)) {
@@ -2094,7 +2101,8 @@ export default class OfficeRooms extends View {
         b.offline ? `${b.name} can't be reached` : `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
       // Unreachable: the whole office in the dark, behind its brick wall.
       if (b.offline) couchFront.push(div().id(`offline-${b.name}`).absolute().left(b.hall * S).top(0).w((b.end - b.hall) * S)
-        .h(this.oy + ROOM_FLOOR * S).bg("#080a18c8").tooltip(`${b.name} can't be reached`));
+        .h(this.oy + ROOM_FLOOR * S).bg("#080a18c8").tooltip(`${b.name} can't be reached, for ${howLong(now - b.since)}${b.gone ? "\nClick to put it away" : ""}`)
+        .when(b.gone, (el) => el.cursor_pointer().on_click((_e, cx) => { this.showGone = false; cx.notify(); })));
       // The machine's name on a wooden sign hanging on two chains at the top
       // middle of its office, like a company's: two ends and a middle as long as
       // the name.
@@ -2207,7 +2215,8 @@ export default class OfficeRooms extends View {
       // in a garden big enough, a doghouse after the first tree.
       const plants = [];
       let doghouseX = null;
-      for (let x = g0 + 8; x < g1 - 30; ) {
+      const dishW = main && lost.length ? SIZE.dish[0] + 2 : 0; // the satellite dish comes first
+      for (let x = g0 + (dishW ? 4 + dishW : 8); x < g1 - 30; ) {
         const big = rnd() < 0.6;
         plants.push({ kind: big ? "tree-big" : "tree", x });
         x += SIZE[big ? "tree-big" : "tree"][0] + 4;
@@ -2304,8 +2313,18 @@ export default class OfficeRooms extends View {
         return p.kind === "tree-big" ? [{ x: p.x - g0 + 6, y: top - 4 }, { x: p.x - g0 + 16, y: top - 3 }]
           : [{ x: p.x - g0 + 5, y: top - 4 }];
       });
+      // The satellite dish, for the machines out of reach for long; its light shines at night too.
+      // A click brings their offices back, and puts them away again.
+      if (lost.length) {
+        const [w, h] = SIZE.dish, x = g0 + 4, y = 48 - h;
+        back.push(this.img("dish", x, y));
+        glows.push(this.box(x + 13, y + 2, 2, 2).bg("#ff5a5f"));
+        over.push(this.box(x, y, w, h).id("dish").cursor_pointer()
+          .tooltip([...lost.map((m) => `${m.name} can't be reached, for ${howLong(now - m.since)}`), this.showGone ? "Click to put them away" : "Click to see their offices"].join("\n"))
+          .on_click((_e, cx) => { this.showGone = !this.showGone; cx.notify(); }));
+      }
       const catSegs = [];
-      let from = 4;
+      let from = lost.length ? 4 + SIZE.dish[0] : 4;
       for (const t of [...trees].sort((a, b) => a.x - b.x)) {
         const end = t.x - g0 - 14;
         if (end - from >= 12) catSegs.push([from, end]);

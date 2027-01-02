@@ -225,7 +225,13 @@ working gets to stamp it.
   with nobody at work the lights are off over an empty desk, and the hall and
   the corridor are dim. So is this office when it has no agents at all.
   When the machine can't be reached, everyone leaves, its whole office is dark
-  and its board says OFFLINE.
+  and its board says OFFLINE. After 15 minutes the office goes, also across a restart,
+  and is back as soon as the machine is.
+- While such an office is gone, a satellite dish with a red light stands in the garden, if there
+  is room for one. Hover it for which machines are out of reach and for how long; click it to see
+  their offices anyway, and click it or a dark office to put them away again.
+
+  ![Two rooms with agents at work, the waiting room, and a garden with a satellite dish whose light is red](../docs/office-dish.png)
 - While another computer's Herdr is connected to this one (someone controls
   this computer from theirs), a security camera hangs high in the corner of
   each of this office's rooms, its red light blinking. Nobody connected, no
@@ -513,8 +519,8 @@ nothing:
 Add `"only": true` to the demo to leave out your real spaces and agents, and
 `"doorOpen": true` to start with the free rooms' door open, `"order"` (for
 example `["games", "sofa"]`) to fix the order the waiting room's stations
-appear in, `"offline"` (a list of machine names) to show those machines
-as unreachable, `"waste"` (a number, 0 to 20) to fill the bin, and
+appear in, `"offline"` (a list of machine names, or `{ "name": "build-box", "minutes": 20 }`)
+to show those machines as unreachable, `"waste"` (a number, 0 to 20) to fill the bin, and
 `"janitorEvery"` (seconds) to have the janitor come by more often. A demo
 agent can `arrive` and `leave` so many seconds after the office opens, and
 a working one with `"waiting": true` waits on a shell. A demo agent's `git`
