@@ -1,17 +1,37 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SIZE } from "../assets.js";
-import { BUNKS_W, CALM_MS, Level, SQUEEZED, atStations, cabinets, edges, levelFor, levels, packed, scrollTo, stacks, turned } from "../squeeze.js";
+import { BUNKS_W, CALM_MS, Level, SQUEEZED, atStations, awakeFirst, cabinets, edges, filed, levelFor, levels, packed, scrollTo, stacks, turned } from "../squeeze.js";
 
 test("gives up one thing after the other, and bunks come when nothing else is left", () => {
   const all = levels(true), none = levels(false);
-  assert.deepEqual(all[0], { bin: true, keep: true, cabinets: false, halls: true, packed: false, room: true, bunks: 0 });
-  assert.deepEqual(all.at(-1), { bin: false, keep: false, cabinets: true, halls: false, packed: true, room: false, bunks: Infinity });
-  assert.deepEqual(all.map((l) => l.bunks), [0, 0, 0, 0, 0, 0, 0, 1, 2, 3, Infinity]);
-  for (const l of all) if (l.bunks) assert.ok(l.cabinets && !l.halls && l.packed && !l.room);
+  assert.deepEqual(all[0], { bin: true, keep: true, halls: true, packed: false, filed: 0, room: true, bunks: 0 });
+  assert.deepEqual(all.at(-1), { bin: false, keep: false, halls: false, packed: true, filed: Infinity, room: false, bunks: Infinity });
+  for (const l of all) {
+    if (l.filed) assert.ok(!l.bin && !l.keep && !l.halls && l.packed); // desks go after all that
+    if (!l.room) assert.equal(l.filed, Infinity);
+    if (l.bunks) assert.ok(!l.room);
+  }
   assert.equal(none.length, all.length - 1);
   assert.ok(none.every((l) => !l.room));
-  assert.ok(!all[SQUEEZED - 1].cabinets && all[SQUEEZED].cabinets);
+  assert.ok(all[SQUEEZED - 1].halls && !all[SQUEEZED].halls);
+});
+
+test("files the desks left alone the longest, and every room keeps one", () => {
+  const a = (address, touched, left = true) => ({ address, touched, left });
+  const rooms = [[a("a", 5), a("b", 1), a("c", 3)], [a("d", 2)], [a("e", 9, false), a("f", 4)]];
+  assert.deepEqual([...filed(rooms, 0)], []);
+  assert.deepEqual([...filed(rooms, 2)], ["b", "c"]);
+  assert.deepEqual([...filed(rooms, Infinity)], ["b", "c", "f"]); // a, d and e are their rooms' last
+  assert.deepEqual([...filed([[a("x", 1, false), a("y", 2, false)]], Infinity)], []);
+});
+
+test("who you just had to do with is at a station, not in a bunk", () => {
+  assert.deepEqual([0, 2, 5, 9].map((awake) => atStations(5, Infinity, awake)), [0, 2, 5, 5]);
+  const sleeps = (k) => k.startsWith("old"), no = () => false;
+  assert.deepEqual(awakeFirst({ old1: 0, new1: 1, old2: 2, new2: 3 }, 2, sleeps, no), { old1: 3, new1: 1, old2: 2, new2: 0 });
+  assert.deepEqual(awakeFirst({ new1: 1, new2: 3 }, 2, sleeps, no), { new1: 1, new2: 0 }); // a free place
+  assert.deepEqual(awakeFirst({ old1: 0, new2: 3 }, 1, sleeps, (k) => k === "old1"), { old1: 0, new2: 3 }); // on their way
 });
 
 test("only who finds no place at a station is in a bunk", () => {
@@ -21,17 +41,14 @@ test("only who finds no place at a station is in a bunk", () => {
   assert.deepEqual(stacks(4, null, 86).map((s) => [s.x, s.first]), [[86, 0], [136, 3]]);
 });
 
-test("takes the first that fits, and goes back only with room to spare", () => {
-  const widths = [500, 450, 400, 300];
-  assert.equal(levelFor(widths, 520, 0, 40), 0);
-  assert.equal(levelFor(widths, 499, 0, 40), 1);
-  assert.equal(levelFor(widths, 510, 1, 40), 1); // 500 would fit, but hardly
-  assert.equal(levelFor(widths, 540, 1, 40), 0);
-  assert.equal(levelFor(widths, 200, 0, 40), 3); // and is scrolled
+test("takes the first that fits", () => {
+  const widths = [500, 450, 400, 300, 300];
+  assert.deepEqual([520, 500, 499, 300].map((w) => levelFor(widths, w)), [0, 0, 1, 3]);
+  assert.equal(levelFor(widths, 200), 3); // and is scrolled; what gains nothing isn't given up
 });
 
 test("stays as it is while someone walks, and goes back only after a calm while", () => {
-  const level = new Level(), choose = (wide, now, { walking = false, width = 400 } = {}) => level.choose([wide, 300], width, 40, walking, now);
+  const level = new Level(), choose = (wide, now, { walking = false, width = 400 } = {}) => level.choose([wide, 300], width, walking, now);
   assert.equal(choose(390, 0), 0);
   assert.equal(choose(450, 0, { walking: true }), 0);
   assert.equal(level.due(0), null);

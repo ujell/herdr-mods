@@ -20,7 +20,7 @@ import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tag
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
 import { CHECKING, Rounds, TODAY_GOALS, checkingNow, closedPanel, goalsDay, hasGoals, managerTip, poseOf as managerPose, readGoals, starsFor } from "./manager.js";
 import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, shortName, stageOf, startedOver, when } from "./quota.js";
-import { BUNKS_GAP, BUNKS_W, DRAWERS, Level, SQUEEZED, atStations, cabinets, edges, levels, packed, scrollTo, stacks, turned } from "./squeeze.js";
+import { BUNKS_GAP, BUNKS_W, DRAWERS, LEFT_MS, Level, SQUEEZED, atStations, awakeFirst, cabinets, edges, filed, levels, packed, scrollTo, stacks, turned } from "./squeeze.js";
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
 import { Troubles } from "./trouble.js";
 import { Waits, long } from "./waits.js";
@@ -122,10 +122,10 @@ const MANAGER_BED_X = 17, MANAGER_DESK_X = 57;
 const LAMP_FROM = BOARD_X + 52 + 9; // so that lamp hangs no nearer than this,
 const WAIT_MIN = 108;        // and the room is wide enough for its plate too
 const WAIT_BARE = 70;        // also when the board hangs in the manager's
-// Short of room (squeeze.js): a cabinet for idle agents' desks and the gap after it, a room with
-// nothing but that, the waiting room with nobody in it, and the stacks of bunks with the board on
-// the wall: two fit under it, beside the cat's bed, three stand beside it.
-const CABINET_W = 20, CABINET_ROOM = 48, WAIT_TIGHT = 54;
+// Short of room (squeeze.js): a cabinet for the desks of who was left alone for long and the gap
+// after it, the waiting room with nobody in it, and the stacks of bunks with the board on the
+// wall: two fit under it, beside the cat's bed, three stand beside it.
+const CABINET_W = 20, WAIT_TIGHT = 54;
 const BUNKS_AT = { under: 35, beside: BOARD_X + 52 + 3 };
 const BUNK_H = 15, BLANKET_H = 5;
 const STAND_W = 24;          // the manager beside the hall's door, when his room is gone
@@ -241,8 +241,7 @@ function slotsOf(r, x0) {
 const racksOf = (r) => Math.min(RACK_MAX, r.terms?.length ?? 0);
 const desksWidth = (r) => slotsOf(r, 0).reduce((n, s) => n + s.w, 0);
 // The desks, the cabinets with the others' (r.filed), then the racks.
-const roomWidth = (r) => Math.max(r.agents.length ? 0 : CABINET_ROOM,
-  ROOM_PAD + desksWidth(r) + CABINET_W * cabinets(r.filed?.length ?? 0).length + RACK_W * racksOf(r));
+const roomWidth = (r) => ROOM_PAD + desksWidth(r) + CABINET_W * cabinets(r.filed?.length ?? 0).length + RACK_W * racksOf(r);
 
 // The lamp for a folder's git status (the core's git.js): red (blinking) with conflicts,
 // amber with changes not committed, blue with commits to push or pull, else green; gray
@@ -275,7 +274,7 @@ function gitTip(g, branch) {
 // aren't agents: [{ "space": "d1", "name": "npm", "running": true }]. An idle or done
 // demo agent may have an "error": "limit" or "error"; any may have a "quota", the
 // percentage left, and a "context", the percentage full. A working one may be "doing": "read",
-// "edit", "run" or "web". A blocked one may have waited so many minutes ("waited"); those with the
+// "edit", "run" or "web". A blocked one may have waited so many minutes ("waited"), an idle one been idle; those with the
 // same "folder" work in one; "stamps" and "ships" have one commit or push all the time.
 // "today" is what's on the whiteboard: { "done": 12, "commits": 5, "waited": 80 } (minutes).
 // "goals" are what the manager looks after, as Goals shares them, and "checking" is the project
@@ -432,6 +431,7 @@ export default class OfficeRooms extends View {
     this.seat = {};   // address -> waiting room slot index
     this.troubles = new Troubles(); // whose model gave an error, and what they do about it
     this.waits = new Waits(); // how long those who need you have waited
+    this.touched = {}; // address -> when you last were at its terminal
     this.checks = new Checks(); // whom you've looked at since their turn ended
     this.changeAt = 0; // when the next change of either is due
     this.started = false;
@@ -735,7 +735,13 @@ export default class OfficeRooms extends View {
   // you're using. Gives how long until that counts, in ms, or null.
   checkOn(now) {
     const here = window()?.active ? focused()?.terminal ?? null : null;
+    if (here) this.touched[here] = now;
     return this.checks.look(this.people(), here, shared(CHECKS), now);
+  }
+
+  // When you last had to do with an agent: you were at its terminal, or its turn ended.
+  touchedAt(a) {
+    return Math.max(a.since ?? OPENED, this.touched[a.address] ?? 0);
   }
 
   keepChecks() {
@@ -1061,16 +1067,17 @@ export default class OfficeRooms extends View {
   }
 
   // Where everything goes, in u, for a given number of waiting room places (`seats`), with what
-  // `level` (squeeze.js) leaves. `free`: our free rooms; `goals`: there's a manager; `idle`:
-  // whose desk may go in a cabinet.
+  // `level` (squeeze.js) leaves. `free`: our free rooms; `goals`: there's a manager; `left`:
+  // who you had nothing to do with for long; `awake`: how many others are in the waiting room.
   // The other machines' buildings come after the waiting room and the street; their
   // x is relative to the annex's start until render knows where that is.
-  layout({ rooms, seats, machines, free, goals, idle }, level) {
+  layout({ rooms, seats, machines, free, goals, left, awake }, level) {
     const keep = level.keep ? this.keptStations ?? 0 : 0, manager = level.room;
+    const drawers = filed(rooms.map((r) => r.agents.map((a) => ({ address: a.address, touched: this.touchedAt(a), left: left(a) }))), level.filed);
     let x = level.bin ? BIN_W : 0;
     const placed = [];
     for (const all of rooms) {
-      const isFiled = all.agents.map((a) => level.cabinets && idle(a));
+      const isFiled = all.agents.map((a) => drawers.has(a.address));
       const r = { ...all, agents: all.agents.filter((_, i) => !isFiled[i]), lamps: all.lamps?.filter((_, i) => !isFiled[i]), filed: all.agents.filter((_, i) => isFiled[i]) };
       const w = roomWidth(r);
       placed.push({ ...r, x, w });
@@ -1088,7 +1095,7 @@ export default class OfficeRooms extends View {
     let sx = waitX + (manager ? 6 : BED_X + SIZE["cat-bed"][0] + 6), places = 0; // the cat's bed comes first
     // Only as many as it takes for everyone; someone on a break can switch to
     // a place left over, if there is one.
-    const all = level.packed && !Object.keys(this.seat).length ? 0 : seats, most = atStations(all, level.bunks);
+    const all = level.packed && !Object.keys(this.seat).length ? 0 : seats, most = atStations(all, level.bunks, awake);
     const tight = level.packed ? packed(most) : null;
     for (let k = 0; tight ? k < tight.length : places < all || k < keep; k++) {
       const kind = tight ? tight[k] : this.order[k % this.order.length];
@@ -1303,18 +1310,22 @@ export default class OfficeRooms extends View {
     // What goes when there's no room, one after the other, is in squeeze.js.
     const goals = this.goalsNow(now);
     const ladder = levels(Boolean(goals)), widthOf = (l) => l.waitX + l.waitMin + l.annexW;
-    // Whoever is in the waiting room has no need of their desk: it may go in a drawer.
-    const idle = (a) => a.status === "idle" && !this.trip[a.address] && !troubles.stays(a, now)
+    // Who is in the waiting room and was left alone for long: their desk may go in a drawer.
+    const left = (a) => a.status === "idle" && !this.trip[a.address] && !troubles.stays(a, now) && now - this.touchedAt(a) >= LEFT_MS
       && (this.spot[a.address] === "couch" || (!this.spot[a.address] && !this.started));
-    const lays = ladder.map((l) => this.layout({ rooms, seats: seatCount, machines, free, goals, idle }, l));
+    const asleep = new Set(list.filter(left).map((a) => a.address));
+    const awake = Object.keys(this.seat).filter((k) => !asleep.has(k)).length;
+    const lays = ladder.map((l) => this.layout({ rooms, seats: seatCount, machines, free, goals, left, awake }, l));
     const walking = Object.keys(this.trip).length > 0, before = this.level;
-    this.level = this.fitting.choose(lays.map(widthOf), Math.ceil(W / 2), SLOT + 2, walking, now);
+    this.level = this.fitting.choose(lays.map(widthOf), Math.ceil(W / 2), walking, now);
     const calm = this.fitting.due(now);
     if (calm !== null && !(this.calmAt > now)) {
       this.calmAt = now + calm + 20;
       cx.timer.after(calm + 20, (cx) => cx.notify());
     }
     const level = ladder[this.level], lay = lays[this.level], binW = level.bin ? BIN_W : 0;
+    const bunks = lay.stations.find((s) => s.kind === "bunks");
+    if (bunks) this.seat = awakeFirst(this.seat, bunks.first, (k) => asleep.has(k), (k) => Boolean(this.trip[k]));
     let needU = widthOf(lay);
     this.keptStations = level.packed ? 0 : lay.stations.length;
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
@@ -1884,7 +1895,7 @@ export default class OfficeRooms extends View {
         }
         paperwork(a, d.cx, here);
       });
-      // The desks of those on a break, when it's short of room: a drawer each, with their photo.
+      // The desks of those left alone for long, when it's short of room: a drawer each, with their photo.
       cabinets(r.filed.length).forEach((n, k) => {
         const name = `cabinet-${n}`, [w, h] = SIZE[name], x = r.cabinetX + k * CABINET_W;
         desks.push(this.img(name, x, 49 - h));

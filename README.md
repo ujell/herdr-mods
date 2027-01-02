@@ -45,8 +45,8 @@ looking through binoculars. The office cat sits with whoever's terminal you're l
 (every machine's office has its own), and a book lands on the desk for every 10% of the context that is full. Clothes show the model, desks get messier as a session goes on, and the lamp beside each desk shows
 the state of its git repository. A whiteboard counts the day's finished turns and commits,
 and a tangled cable warns you when two agents work in the same folder. With [Goals](goals/README.md)
-there is a manager too, who comes by with a sign when a goal looks done. When it gets crowded, idle
-agents' desks go into file cabinets, some of them sleep in bunks, and a sign tells you who waits out of sight.
+there is a manager too, who comes by with a sign when a goal looks done. When it gets too
+crowded, the desks of agents you left alone for long go into file cabinets, and a sign tells you who waits out of sight.
 
 ![Five agents at work, reading, writing, typing and looking through binoculars, a ginger cat before one of the desks, and more books on each desk than on the one before](docs/office-work.png)
 

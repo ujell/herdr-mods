@@ -3,21 +3,56 @@
 // No imports from "herdr" here: test/ runs this file with node.
 
 // From all there is to the shortest. `bin`: its corner; `keep`: stations nobody needs any more;
-// `cabinets`: the desks of who is idle are drawers; `halls`: also those without free rooms, and
-// dark rooms; `packed`: the stations that take the least room; `room`: the manager's, who waits in
-// the hall without it; `bunks`: how many stacks of them there are, for those idle who find no
-// place at a station. Sleeping there is dull, so they come last and for as few as it takes.
-const ALL = { bin: true, keep: true, cabinets: false, halls: true, packed: false, room: true, bunks: 0 };
-const GIVEN_UP = [{}, { bin: false }, { keep: false }, { cabinets: true }, { halls: false }, { packed: true }, { room: false },
-  { bunks: 1 }, { bunks: 2 }, { bunks: 3 }, { bunks: Infinity }];
+// `halls`: also those without free rooms, and dark rooms; `packed`: the stations that take the
+// least room; `filed`: how many desks may be drawers in a cabinet (see filed()); `room`: the
+// manager's, who waits in the hall without it; `bunks`: how many stacks of them there are, for
+// those left alone for long who find no place at a station. Sleeping there is dull, so they come
+// last and for as few as it takes.
+const ALL = { bin: true, keep: true, halls: true, packed: false, filed: 0, room: true, bunks: 0 };
+const GIVEN_UP = [{}, { bin: false }, { keep: false }, { halls: false }, { packed: true },
+  ...[1, 2, 3, 4, 6, 9, Infinity].map((filed) => ({ filed })), { room: false }, ...[1, 2, 3, Infinity].map((bunks) => ({ bunks }))];
 export function levels(manager) {
   let now = manager ? ALL : { ...ALL, room: false };
   return GIVEN_UP.filter((step) => manager || !("room" in step)).map((step) => (now = { ...now, ...step }));
 }
 export const SQUEEZED = 3; // from this level on it is short of room, and has no garden
 
-// Who of `n` idle agents is at a station, with `bunks` stacks for the others: three to each.
-export const atStations = (n, bunks) => Math.max(0, n - 3 * bunks);
+// Whose desk may go in a drawer, and who may sleep in a bunk: only who you had nothing to do with
+// for so long. Between two prompts nobody's desk goes.
+export const LEFT_MS = 60 * 60 * 1000;
+
+// The desks that go in drawers, at most `most`, as a Set of addresses: of those left alone for
+// long, the longest first. `rooms`: for each, its agents as [{ address, touched, left }]; every
+// room keeps a desk, if need be that of who was left last.
+export function filed(rooms, most) {
+  const may = rooms.flatMap((agents) => {
+    const left = agents.filter((a) => a.left).sort((a, b) => a.touched - b.touched);
+    return left.length === agents.length ? left.slice(0, -1) : left;
+  });
+  return new Set(may.sort((a, b) => a.touched - b.touched).slice(0, most).map((a) => a.address));
+}
+
+// How many of `n` idle agents are at a station, with `bunks` stacks for the others, three to each:
+// at least those `awake`, who weren't left alone for long.
+export const atStations = (n, bunks, awake = 0) => Math.max(Math.min(n, awake), n - 3 * bunks, 0);
+
+// The places (`seat`: address -> number) with everyone awake at a station, which are the first
+// `places`: who isn't changes with someone who sleeps, or takes a free one. `sleeps(address)`;
+// `fixed(address)`: on their way, so they keep theirs.
+export function awakeFirst(seat, places, sleeps, fixed) {
+  const next = { ...seat };
+  for (const [k, i] of Object.entries(seat)) {
+    if (i < places || sleeps(k) || fixed(k)) continue;
+    for (let j = 0; j < places; j++) {
+      const there = Object.keys(next).find((o) => next[o] === j);
+      if (there && (!sleeps(there) || fixed(there))) continue;
+      if (there) next[there] = i;
+      next[k] = j;
+      break;
+    }
+  }
+  return next;
+}
 
 // The stations for `n` people that take the least room.
 export function packed(n) {
@@ -30,23 +65,22 @@ export function packed(n) {
   return kinds;
 }
 
-// The first level that fits in `width`, or the last one. Back towards `now`'s left only with
-// `margin` to spare, so that it doesn't go to and fro.
-export function levelFor(widths, width, now, margin) {
-  const i = widths.findIndex((w, k) => w <= width - (k < now ? margin : 0));
-  return i < 0 ? widths.length - 1 : i;
+// The first level that fits in `width`; if none does, the first of the shortest.
+export function levelFor(widths, width) {
+  const i = widths.findIndex((w) => w <= width);
+  return i < 0 ? widths.indexOf(Math.min(...widths)) : i;
 }
 
 // The level the office is at. While someone walks it stays as it is: on the way to the waiting room
-// they still have a desk, and a place there already. Back to more room it goes only after a calm
-// while. A new width counts at once.
+// they still have a desk, and a place there already. Back to more room it goes as soon as that
+// fits, but only after a calm while, so that it doesn't go to and fro. A new width counts at once.
 export const CALM_MS = 20000;
 export class Level {
   at = 0;
   of = null;    // the width and the number of levels it was chosen for
   since = null; // since when more would fit
-  choose(widths, width, margin, walking, now) {
-    const want = levelFor(widths, width, this.at, margin), of = `${width}/${widths.length}`;
+  choose(widths, width, walking, now) {
+    const want = levelFor(widths, width), of = `${width}/${widths.length}`;
     const calm = want < this.at ? now - (this.since ??= now) >= CALM_MS : (this.since = null, want > this.at);
     if (of !== this.of || (calm && !walking)) Object.assign(this, { at: want, of, since: null });
     return this.at;

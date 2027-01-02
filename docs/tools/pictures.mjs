@@ -421,7 +421,7 @@ SCENES["office-work"] = async () => {
 SCENES["office-long"] = async () => {
   const spaces = [["a", "storefront"], ["b", "billing"], ["c", "search"], ["x", "jobs", "build-box"], ["y", "ml", "gpu-box"]].map(([id, name, machine]) => ({ id, name, ...(machine ? { machine } : {}) }));
   const models = ["claude", "openai/gpt-6.1-sol", "google/gemma"], strips = [];
-  const agents = [...Array.from({ length: 10 }, (_, i) => ({ space: "abc"[i % 3], status: i < 4 ? "idle" : "working", model: models[i % 3] })),
+  const agents = [...Array.from({ length: 10 }, (_, i) => ({ space: "abc"[i % 3], model: models[i % 3], ...(i < 4 ? { status: "idle", waited: 200 - i } : { status: "working" }) })),
     ...["working", "working", "working", "blocked"].map((status, i) => ({ space: i < 2 ? "x" : "y", status, model: "claude" }))].map((a) => ({ ...a, age: 20, app: a.model === "claude" ? "claude-code" : "opencode" }));
   for (const width of [1500, 1100]) {
     H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };

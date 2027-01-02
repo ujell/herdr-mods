@@ -155,23 +155,26 @@ panel or with `"manager": false`.
 
 ### When the office gets too long
 
-![A crowded office: file cabinets beside the desks, two stacks of bunks with sleeping agents, and two other computers' offices; below, a narrower one with a red sign at its right edge that says who is waiting out of sight](../docs/office-long.png)
+![A crowded office: file cabinets beside the desks, a stack of bunks with sleeping agents, and two other computers' offices; below, a narrower one with a red sign at its right edge that says who is waiting out of sight](../docs/office-long.png)
 
-With many agents, or a narrow window, the office gives things up one after the other, only as
+When everything doesn't fit the window, the office gives things up one after the other, only as
 far as it must:
 
 1. the bin's corner, then stations in the waiting room that nobody needs;
-2. idle agents' desks: each becomes a drawer with their photo in a file cabinet in their room,
-   until they have work again. Hover a drawer for whose it is; click it to open its tab;
-3. halls without free rooms, and the dark rooms of computers where nobody works;
-4. the variety in the waiting room: it has the stations that take the least room for everyone;
+2. halls without free rooms, and the dark rooms of computers where nobody works;
+3. the variety in the waiting room: it has the stations that take the least room for everyone;
+4. desks of idle agents you left alone for over an hour, one by one, the longest first: each
+   becomes a drawer with their photo in a file cabinet in their room, until you're back with
+   them. Hover a drawer for whose it is; click it to open its tab;
 5. the manager's room;
-6. and only when nothing else is left, places at the stations: those who find none sleep in
-   bunks above each other, under a blanket with their space's name (a gray one after a model's
-   error). The bunks never hide the whiteboard.
+6. and only when nothing else is left, places at the stations: of those you left alone for over
+   an hour, who finds none sleeps in bunks above each other, under a blanket with their space's
+   name (a gray one after a model's error). The bunks never hide the whiteboard.
 
-Whoever works, waits for you or is done keeps a real desk. The office stays as it is while
-someone walks, and gets its things back after 20 seconds in which they would fit.
+Every room keeps at least one real desk, and so does every agent who works, waits for you, is
+done, or whom you had to do with in the last hour: whose turn ended since, or whose terminal you
+were at. The office stays as it is while someone walks, and gets its things back after 20 seconds
+in which they would fit.
 
 If that isn't enough, scroll sideways over the office (or turn the mouse wheel). A sign at the
 edge says what is out of sight, and is red when an agent there waits for you; click it to go
