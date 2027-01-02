@@ -98,6 +98,29 @@ test("steps are an indented list under their goal, and stay with it", () => {
   assert.match(format(doc), /## Done\n\n- \[x\] Shop on phones[^\n]*\n  - \[ \] Try the cart\n  - \[ \] Try the search\n$/);
 });
 
+test("goals and steps move to another place, with their notes", () => {
+  const doc = parse(FILE), move = (change) => apply(doc, { do: "move", step: null, ...change }, NOW), merge = "Merge the export branch", paper = "Read https://example.com/paper";
+  move({ title: merge, from: "today", list: "today", before: null });
+  assert.match(format(doc), /## Today\n\n- \[ \] Fix a · b\n- \[ \] Merge[^\n]*\n  remember the changelog\n\n## Whenever/);
+  move({ title: merge, from: "today", list: "today", before: "Fix a · b" });
+  assert.equal(format(doc), FILE);
+  // To the other list and back; what can wait has no time any more.
+  move({ title: paper, from: "whenever", list: "today", before: "Fix a · b" });
+  assert.deepEqual(titles(doc, "today"), [merge, paper, "Fix a · b"]);
+  move({ title: merge, from: "today", list: "whenever", before: null });
+  assert.deepEqual([titles(doc, "today"), titles(doc, "whenever"), goalsOf(doc, "whenever")[0].at], [[paper, "Fix a · b"], [merge], null]);
+  // Neither onto itself, nor one that is gone; before one that is gone is the end.
+  const before = format(doc);
+  move({ title: paper, from: "today", list: "today", before: paper });
+  move({ title: merge, from: "today", list: "today", before: null });
+  assert.equal(format(doc), before);
+  move({ title: paper, from: "today", list: "today", before: "gone" });
+  assert.deepEqual(titles(doc, "today"), ["Fix a · b", paper]);
+  const shop = parse(STEPS), steps = (step, to) => { apply(shop, { do: "move", title: "Shop on phones", from: "today", list: "today", step, before: to }, NOW); return open(shop)[0].steps; };
+  assert.deepEqual(steps("Try the checkout", "Try the cart"), [{ title: "Try the checkout", ticked: false }, { title: "Try the cart", ticked: true }]);
+  assert.deepEqual(steps("Try the checkout", null).map((s) => s.title), ["Try the cart", "Try the checkout"]);
+});
+
 test("the model gives goals steps, ticks them and corrects them", () => {
   const c = { line: null, goal: null, step: null, title: null, steps: [], list: "today", project: null, at: null, do: "add" };
   const read = (changes, before) => readChanges({ dropped: [], changes }, parse(STEPS), [], NOW, before).changes;

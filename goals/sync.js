@@ -2,7 +2,7 @@
 // In it are goals.md, without the folders, which differ between computers, and goals.json with
 // what looks done. Both sides' changes are merged goal by goal. Nothing here knows of Herdr, so
 // the tests run it with real repositories.
-import { LISTS, format, goalsOf, open, parse, put, same } from "./model.js";
+import { LISTS, arrange, format, goalsOf, open, parse, put, same } from "./model.js";
 
 // ---- Merging -----------------------------------------------------------------------------------
 
@@ -42,15 +42,23 @@ function drop(doc, goal) {
 // What changed here wins over what is there, and what is there over what didn't change here.
 const pick = (was, mine, theirs) => (was === undefined ? theirs ?? mine : same(mine ?? null, was ?? null) ? theirs : mine);
 
+const titlesOf = (all) => (all ?? []).map((x) => x.title);
+// Whether these were put in another order since `was`: not when some only went, or came at the end.
+const reordered = (was, mine) => !same(mine, [...was.filter((x) => mine.includes(x)), ...mine.filter((x) => !was.includes(x))]);
+
 function mergeSteps(was, mine = [], theirs = []) {
   const of = (steps, title) => (steps ?? []).find((s) => s.title === title);
-  return [
+  const order = titlesOf(mine), merged = [
     ...theirs.filter((s) => !of(was, s.title) || of(mine, s.title)).map((s) => {
       const own = of(mine, s.title), old = of(was, s.title);
       return { ...s, ticked: !own ? s.ticked : old ? pick(old.ticked, own.ticked, s.ticked) : own.ticked || s.ticked };
     }),
     ...mine.filter((s) => !of(theirs, s.title) && !of(was, s.title)),
   ];
+  if (!was || !reordered(titlesOf(was), order)) return merged;
+  // In the order here; what only they have stays where it is.
+  const sorted = merged.filter((s) => order.includes(s.title)).sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title));
+  return merged.map((s) => (order.includes(s.title) ? sorted.shift() : s));
 }
 
 const headOf = (s) => s.list ?? (/^#/.test(s.lines[0] ?? "") ? s.lines[0] : "");
@@ -69,6 +77,12 @@ function replay(base, local, remote) {
     theirs.goal.steps = mergeSteps(before?.goal.steps, goal.steps, theirs.goal.steps);
     const to = pick(before?.list, list, theirs.list);
     if (to !== theirs.list) { drop(out, theirs.goal); put(out, to, theirs.goal); }
+  }
+  // An order given here wins, as any change here does; without one theirs stays. Lists that never
+  // met have no order in common.
+  for (const list of base === null ? [] : ["today", "whenever"]) {
+    const order = titlesOf(goalsOf(mine, list));
+    if (reordered(titlesOf(goalsOf(was, list)), order)) arrange(out, list, order);
   }
   for (const s of mine) {
     const same_ = (x) => headOf(x) === headOf(s), before = notesOf(was.find(same_)), notes = notesOf(s), to = out.find(same_);

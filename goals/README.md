@@ -22,6 +22,9 @@ Not yet; point at it to see which one.
   "call the second one Release 2.1", or leave out a goal or a step with its ×.
 - **Today** is for work, **Whenever** for what has no day, such as reading. What you
   don't finish stays, and shows how many days it has been there.
+- **Drag** a goal up or down to put it in your order, or into the other list; one that goes to
+  Whenever loses its time, as with its button. Steps can be dragged within their goal. New goals
+  come last.
 - **Remove** a goal or a step with the × that shows when you point at it, or type "remove
   the export goal". After the × there is an Undo for ten seconds.
 - **Looks done:** when an agent stops or its tab is closed, the model looks at the goals of
@@ -90,7 +93,8 @@ address isn't accepted.
   minute. Without a connection you go on as usual; the panel says "Not synced", and why when
   you point at it.
 - Changes on both sides are merged goal by goal. A goal that you ticked off or removed on one
-  computer stays so. Lists that never met before are put together.
+  computer stays so. Lists that never met before are put together. Your order goes along; if two
+  computers changed it meanwhile, the one that syncs last wins.
 - "Looks done" and "Not yet" go along, so you answer once.
 - A goal's folder stays on its computer. Projects are matched by name, so name your spaces the
   same.
@@ -209,7 +213,7 @@ Goals keeps what it knows in the shared `goals.today` key, so another mod can sh
 ```js
 {
   day: "2026-06-10", // a day starts at four in the morning
-  goals: [{
+  goals: [{ // in the order of the panel
     title: "Merge the export branch",
     project: "billing-api", // the name of a space, or null
     list: "today", // or "whenever"
@@ -236,6 +240,7 @@ If Herdr was closed meanwhile it can stay, so don't believe one that began minut
 
 Run `node --test` from this folder, and `herdr-app check goals` from the root of the
 checkout. Then open the panel, type something you want to do and press Enter: it shows
-the goals it made of it, and after **Apply** they are in the list and in `goals.md`. If you
+the goals it made of it, and after **Apply** they are in the list and in `goals.md`. Drag one
+above another: a line shows where it goes, and `goals.md` has them in that order. If you
 added the MCP server, ask an agent to put something on your goals: within a few seconds the
 button says "1 new".

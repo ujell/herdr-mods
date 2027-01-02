@@ -103,6 +103,26 @@ function take(doc, title, from = null) {
   return null;
 }
 
+// Puts the goals of a list in the order of these titles. A goal takes the notes under it along, and
+// one that isn't named stays where it is.
+export function arrange(doc, list, titles) {
+  for (const s of doc.filter((x) => x.list === list)) {
+    const parts = []; // a goal with its notes, or one other line
+    for (const line of s.lines) {
+      if (typeof line === "string" && /^\s+\S/.test(line) && typeof parts.at(-1)?.[0] === "object") parts.at(-1).push(line);
+      else parts.push([line]);
+    }
+    const named = (p) => typeof p[0] !== "string" && titles.includes(p[0].title);
+    const sorted = parts.filter(named).sort((a, b) => titles.indexOf(a[0].title) - titles.indexOf(b[0].title));
+    s.lines = parts.flatMap((p) => (named(p) ? sorted.shift() : p));
+  }
+}
+// `all` with `one` right before `before`, or at the end when that is null or gone.
+export function placed(all, one, before) {
+  const rest = all.filter((x) => x !== one), at = rest.indexOf(before);
+  return at < 0 ? [...rest, one] : [...rest.slice(0, at), one, ...rest.slice(at)];
+}
+
 // What brings a goal of a list back, or one step of it, once it is removed; null if it isn't there.
 export function undoOf(doc, list, title, step = null) {
   const goals = goalsOf(doc, list), i = goals.findIndex((g) => g.title === title), goal = goals[i];
@@ -143,6 +163,19 @@ export function apply(doc, change, now) {
     return;
   }
   if (change.do === "restore") return restore(doc, change);
+  // To another place, `before` the goal or step with that title, or the end: a goal `from` one list
+  // to the same or another `list`, a step within its goal.
+  if (change.do === "move") {
+    const { title, step, from, list, before } = change, goal = goalsOf(doc, from).find((g) => g.title === title);
+    if (!goal || before === (step ?? title)) return;
+    if (step) {
+      const steps = goal.steps ?? [], one = steps.find((s) => s.title === step);
+      if (one) goal.steps = placed(steps, one, steps.find((s) => s.title === before));
+      return;
+    }
+    if (from !== list) apply(doc, { do: list, title, from }, now);
+    return arrange(doc, list, placed(goalsOf(doc, list).map((g) => g.title), title, before));
+  }
   // Those of a goal's steps leave it where it is.
   if (["steps", "step", "unstep"].includes(change.do)) {
     const goal = open(doc).find((g) => g.title === change.title), steps = goal?.steps ?? [];

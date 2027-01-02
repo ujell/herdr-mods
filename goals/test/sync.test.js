@@ -32,6 +32,23 @@ test("changes on both sides are all kept", () => {
   }
 });
 
+test("another order is kept, whatever the other side changed", () => {
+  const move = (title, before, step = null, from = "today", list = "today") => ({ do: "move", title, step, from, list, before });
+  const here = change(BASE, move("B", "A"), move("A", "one", "two")), there = change(BASE, add("There"), { do: "step", title: "A", step: "one" }, { do: "steps", title: "A", steps: ["three"] });
+  for (const [a, b] of [[here, there], [there, here]]) {
+    const merged = mergeText(BASE, a, b);
+    assert.deepEqual(titles(merged).today, ["B", "A", "There"]);
+    assert.deepEqual(goalsOf(parse(merged), "today")[1].steps, [{ title: "two", ticked: false }, { title: "one", ticked: true }, { title: "three", ticked: false }]);
+  }
+  // One dragged to the other list keeps its place there, and what only they have stays third.
+  assert.deepEqual(titles(mergeText(BASE, change(BASE, move("C", "A", null, "whenever")), there)).today, ["C", "A", "There", "B"]);
+  // Ticking off or removing is no order of its own: theirs stays.
+  assert.deepEqual(titles(mergeText(BASE, change(BASE, { do: "remove", title: "C" }, add("Here")), here)).today, ["B", "A", "Here"]);
+  // Both gave one: the later to come wins.
+  const three = change(BASE, add("D")), mine = change(three, move("D", "A")), theirs = change(three, move("B", "A"));
+  assert.deepEqual(titles(mergeText(three, mine, theirs)).today, ["D", "A", "B"]);
+});
+
 test("removed stays removed, done stays done, and both ticking it is once", () => {
   const removed = change(BASE, { do: "remove", title: "A" }, { do: "unstep", title: "A", step: "x" }), edited = change(BASE, { do: "step", title: "A", step: "one" }, { do: "done", title: "B" });
   for (const [a, b] of [[removed, edited], [edited, removed]]) assert.deepEqual(titles(mergeText(BASE, a, b)), { today: [], whenever: ["C"], done: ["B"] });

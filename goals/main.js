@@ -35,6 +35,7 @@ const SYNC_MS = 60000; // how often it looks for what other computers changed
 const SYNC_SOON_MS = 10000; // and after a change here
 const UNDO_MS = 10000;
 const LATE_MS = 10 * 60000;
+const DRAG_PX = 5; // a press that moves less is a click
 // What a stored color name looks like, as on the Spaces panel's avatars.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
@@ -81,6 +82,7 @@ export default class Goals extends View {
     this.synced = null; // what was here after the last sync
     this.removed = null; // what brings back what you removed last
     this.over = this.overStep = null; // what the pointer is on
+    this.press = null; // the last press on a goal or step, and where it is dragged to; see grab()
     this.checking = null; // the project being looked at
     this.checkedAt = 0;
     this.pending = new Set(); // projects where something happened
@@ -476,6 +478,67 @@ export default class Goals extends View {
     if (undo) this.change([undo], cx);
   }
 
+  // ---- Dragging to another place ------------------------------------------------------------------
+  // this.press is { from: its list, title, step: its title or null, x, y, held, moved, over }, `over`
+  // being { list, before }: the goal or step it would come before, null for the end. It stays after
+  // the release, held or not, as the click that comes with that has to know it was a drag.
+
+  grab(el, from, title, step) {
+    return el.on_mouse_down("left", (e, cx) => {
+      if (step) cx.stop_propagation(); // else its goal is grabbed
+      this.press = { from, title, step, x: e.position.x, y: e.position.y, held: true, moved: false, over: null };
+      cx.notify();
+    });
+  }
+
+  drags(step = false) {
+    const p = this.press;
+    return Boolean(p?.held && p.moved && Boolean(p.step) === step);
+  }
+
+  aim(over, cx) {
+    if (same(this.press.over, over)) return;
+    this.press.over = over;
+    cx.notify();
+  }
+
+  // Lets what is dragged be dropped here. `all`: the titles of this list or of this goal's steps;
+  // `title`: the one this is, null for what is after the last. `goal`: whose steps these are.
+  target(el, t, list, all, title, goal = null) {
+    const p = this.press, fits = () => this.drags(Boolean(goal)) && (!goal || (this.press.title === goal && this.press.from === list));
+    if (!p?.held) return el;
+    const next = all[all.indexOf(title) + 1] ?? null, moving = p.step ?? p.title, over = fits() ? p.over : null;
+    // No line where it is already.
+    const stays = over && over.list === p.from && (over.before === moving || (all.includes(moving) && (all[all.indexOf(moving) + 1] ?? null) === over.before));
+    const shows = title !== null && over?.list === list && !stays;
+    return el.relative()
+      .on_mouse_move((e, cx) => { if (fits()) this.aim({ list, before: title === null ? null : e.local_position.y < e.bounds.height / 2 ? title : next }, cx); })
+      .when(shows && over.before === title, (x) => x.child(this.line(t).top(0)))
+      .when(shows && over.before === null && title === all.at(-1), (x) => x.child(this.line(t).bottom(0)))
+      .when(Boolean(fits() && title === moving), (x) => x.opacity(0.5));
+  }
+
+  line(t) {
+    return div().absolute().left(0).right(0).h(2).bg(t.accent);
+  }
+
+  // Around the list: follows the pointer while something is held, wherever it goes. It always hears
+  // the release, as that can come before the press is drawn.
+  follows(el) {
+    return el.when(Boolean(this.press?.held), (x) => x.on_window_mouse_move((e, cx) => {
+      const p = this.press, at = e.local_position;
+      if (!p?.held) return;
+      if (!p.moved && Math.hypot(e.position.x - p.x, e.position.y - p.y) >= DRAG_PX) { p.moved = true; cx.notify(); }
+      if (at.x < 0 || at.y < 0 || at.x > e.bounds.width || at.y > e.bounds.height) this.aim(null, cx);
+    })).on_window_mouse_up("left", (_e, cx) => {
+      const p = this.press;
+      if (!p?.held) return;
+      p.held = false;
+      if (p.moved && p.over) this.change([{ do: "move", title: p.title, step: p.step, from: p.from, ...p.over }], cx);
+      cx.notify();
+    });
+  }
+
   // ---- Pieces -----------------------------------------------------------------------------------
 
   // What the pointer is on shows its ×; `key` is "over" for a goal and "overStep" for a step.
@@ -515,7 +578,7 @@ export default class Goals extends View {
       .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(text);
   }
 
-  row(t, goal, list, now) {
+  row(t, goal, list, now, all) {
     const space = spaces().find((s) => s.name === goal.project), color = (shared("space.colors") ?? {})[space?.id];
     const fill = !color ? t.dim : color.startsWith("#") ? color : MARK[color] ?? t[color] ?? t.dim;
     const h = (shared(HINTS) ?? {})[goal.title], hint = h?.finished && !h.no ? h : null;
@@ -531,9 +594,10 @@ export default class Goals extends View {
       status && small(status[0], status[1]),
       days > 1 && small(`day ${days}`),
     ].filter(Boolean);
-    return this.hovers(v_flex().id(`goal-${id}`), "over", id).flex_none().w_full().px(8).py(6).gap(5).rounded(8).cursor_pointer()
+    const el = this.grab(this.hovers(v_flex().id(`goal-${id}`), "over", id), list, goal.title, null);
+    return this.target(el, t, list, all, goal.title).flex_none().w_full().px(8).py(6).gap(5).rounded(8).cursor_pointer()
       .when(Boolean(hint), (el) => el.bg(t.surface).border(1).border_color(t.border)).hover((s) => s.bg(t.hover))
-      .tooltip(linkIn(goal.title) ? "Open the link" : goal.check ? `Done when: ${goal.check}` : agent ? "Show its agent" : space ? "Show its space" : goal.title).on_click(() => this.show(goal))
+      .tooltip(linkIn(goal.title) ? "Open the link" : goal.check ? `Done when: ${goal.check}` : agent ? "Show its agent" : space ? "Show its space" : goal.title).on_click(() => { if (!this.press?.moved) this.show(goal); })
       .child(h_flex().w_full().gap(9).items_start()
         .child(div().id(`tick-${id}`).mt(2).size(15).flex_none().rounded_full().border(1.5).border_color(hint ? t.done : t.idle).flex().items_center().justify_center()
           .tooltip("Done").hover((s) => s.bg(t.raised)).on_click((_e, cx) => { cx.stop_propagation(); this.change([{ do: "done", title: goal.title }], cx); })
@@ -553,8 +617,9 @@ export default class Goals extends View {
 
   // A step of a goal: a click anywhere on it ticks it, or takes the tick back.
   step(t, list, goal, step, id) {
-    return this.hovers(h_flex().id(`step-${id}`), "overStep", id).flex_none().w_full().pl(4).py(3).gap(8).items_start().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { cx.stop_propagation(); this.change([{ do: "step", title: goal.title, step: step.title, ticked: !step.ticked }], cx); })
+    const el = this.grab(this.hovers(h_flex().id(`step-${id}`), "overStep", id), list, goal.title, step.title);
+    return this.target(el, t, list, goal.steps.map((s) => s.title), step.title, goal.title).flex_none().w_full().pl(4).py(3).gap(8).items_start().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { cx.stop_propagation(); if (!this.press?.moved) this.change([{ do: "step", title: goal.title, step: step.title, ticked: !step.ticked }], cx); })
       .child(div().mt(2).size(13).flex_none().rounded(4).flex().items_center().justify_center()
         .when(step.ticked, (el) => el.bg(t.idle).child(this.icon("check", 9, t.surface))).when(!step.ticked, (el) => el.border(1.5).border_color(t.idle)))
       .child(div().flex_1().min_w(0).text_size(12).line_height("17px").text_color(step.ticked ? t.dim : t.foreground).child(step.title))
@@ -655,6 +720,10 @@ export default class Goals extends View {
     const now_ = goalsOf(this.doc, "today"), whenever = goalsOf(this.doc, "whenever"), done = goalsOf(this.doc, "done").filter((g) => g.done === day);
     const back = shared(GREETED) === day ? null : lookBack(this.doc, now);
     const heading = (text) => div().px(8).pt(10).pb(3).flex_none().text_size(10.5).font_semibold().text_color(t.dim).child(text);
+    const titles = { today: now_.map((g) => g.title), whenever: whenever.map((g) => g.title) };
+    // An empty list shows its heading while a goal is dragged, to drop it there.
+    const end = (el, list) => this.target(el, t, list, titles[list], null), dragged = this.drags();
+    const empty = (text, list) => end(heading(text), list).when(dragged && this.press.over?.list === list, (el) => el.child(this.line(t).bottom(0)));
     const note = (text) => div().px(8).py(4).flex_none().text_size(12).line_height("17px").text_color(t.dim).child(text);
     return v_flex().id("goals").size_full().min_h(0)
       .child(h_flex().w_full().h(30).flex_none().pl(16).pr(14).gap(6).items_center().text_size(11.5).text_color(t.dim)
@@ -667,13 +736,13 @@ export default class Goals extends View {
       .when(this.busy || Boolean(this.reply), (el) => el.child(this.outcome(t, now)))
       .when(Boolean(this.removed), (el) => el.child(this.undoLine(t)))
       .when(Boolean(back), (el) => el.child(this.greeting(t, back, now)))
-      .child(v_flex().id("goals-list").flex_1().min_h(0).px(8).pb(90).overflow_y_scroll()
+      .child(this.follows(v_flex().id("goals-list")).flex_1().min_h(0).px(8).pb(90).overflow_y_scroll()
         .children(this.inbox.map((said) => div().flex_none().w_full().pb(8).child(this.proposal(t, said, now))))
         .when(this.loaded && !this.inbox.length && !now_.length && !whenever.length && !done.length, (el) => el.child(note("Nothing yet. Say above what you want to do today, in your own words.")))
-        .when(now_.length + done.length > 0, (el) => el.child(heading("Today")))
-        .children(now_.map((g) => this.row(t, g, "today", now)))
-        .children(done.map((g) => this.finished(t, g)))
-        .when(whenever.length > 0, (el) => el.child(heading("Whenever")))
-        .children(whenever.map((g) => this.row(t, g, "whenever", now))));
+        .when(now_.length + done.length > 0 || dragged, (el) => el.child(now_.length ? heading("Today") : empty("Today", "today")))
+        .children(now_.map((g) => this.row(t, g, "today", now, titles.today)))
+        .children(done.map((g) => end(this.finished(t, g), "today")))
+        .when(whenever.length > 0 || dragged, (el) => el.child(whenever.length ? heading("Whenever") : empty("Whenever", "whenever")))
+        .children(whenever.map((g) => this.row(t, g, "whenever", now, titles.whenever))));
   }
 }
