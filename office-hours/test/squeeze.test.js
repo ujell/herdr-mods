@@ -1,16 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SIZE } from "../assets.js";
-import { BUNKS_W, CALM_MS, Level, SQUEEZED, cabinets, edges, levelFor, levels, scrollTo, stacks, turned } from "../squeeze.js";
+import { BUNKS_W, CALM_MS, Level, SQUEEZED, atStations, cabinets, edges, levelFor, levels, packed, scrollTo, stacks, turned } from "../squeeze.js";
 
-test("gives up one thing after the other, the manager's room last", () => {
+test("gives up one thing after the other, and bunks come when nothing else is left", () => {
   const all = levels(true), none = levels(false);
-  assert.deepEqual(all[0], { bin: true, keep: true, bunks: false, cabinets: false, halls: true, room: true });
-  assert.deepEqual(all.at(-1), { bin: false, keep: false, bunks: true, cabinets: true, halls: false, room: false });
-  assert.deepEqual(all.map((l) => l.room), [true, true, true, true, true, true, false]);
+  assert.deepEqual(all[0], { bin: true, keep: true, cabinets: false, halls: true, packed: false, room: true, bunks: 0 });
+  assert.deepEqual(all.at(-1), { bin: false, keep: false, cabinets: true, halls: false, packed: true, room: false, bunks: Infinity });
+  assert.deepEqual(all.map((l) => l.bunks), [0, 0, 0, 0, 0, 0, 0, 1, 2, 3, Infinity]);
+  for (const l of all) if (l.bunks) assert.ok(l.cabinets && !l.halls && l.packed && !l.room);
   assert.equal(none.length, all.length - 1);
   assert.ok(none.every((l) => !l.room));
-  assert.ok(!all[SQUEEZED - 1].bunks && all[SQUEEZED].bunks);
+  assert.ok(!all[SQUEEZED - 1].cabinets && all[SQUEEZED].cabinets);
+});
+
+test("only who finds no place at a station is in a bunk", () => {
+  assert.deepEqual([0, 1, 2, 3, Infinity].map((b) => atStations(5, b)), [5, 2, 0, 0, 0]);
+  assert.deepEqual([0, 1, 2, 5, 7].map(packed), [[], ["pod"], ["coffee"], ["sofa", "coffee"], ["sofa", "sofa", "pod"]]);
+  assert.deepEqual(stacks(3, null, 86), [{ x: 86, high: 3, first: 0 }]);
+  assert.deepEqual(stacks(4, null, 86).map((s) => [s.x, s.first]), [[86, 0], [136, 3]]);
 });
 
 test("takes the first that fits, and goes back only with room to spare", () => {
@@ -44,8 +52,8 @@ test("four desks to a cabinet", () => {
 
 test("bunks are never before the whiteboard", () => {
   const board = { under: 35, beside: 58 }, [boardW, boardH] = SIZE.whiteboard; // as in main.js: at 3, -6
-  for (let n = 0; n <= 9; n++) for (const b of [null, board]) {
-    const all = stacks(n, b);
+  for (let n = 0; n <= 9; n++) for (const b of [null, board]) for (const after of [null, 35, 90]) {
+    const all = stacks(n, b, after);
     assert.ok(all.reduce((k, s) => k + s.high, 0) >= n);
     all.forEach((s, i) => {
       assert.equal(s.first, all.slice(0, i).reduce((k, t) => k + t.high, 0));

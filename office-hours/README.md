@@ -161,12 +161,14 @@ With many agents, or a narrow window, the office gives things up one after the o
 far as it must:
 
 1. the bin's corner, then stations in the waiting room that nobody needs;
-2. the stations altogether: idle agents sleep in bunks above each other, under a blanket with
-   their space's name (a gray one after a model's error). The bunks never hide the whiteboard;
-3. idle agents' desks: each becomes a drawer with their photo in a file cabinet in their room,
+2. idle agents' desks: each becomes a drawer with their photo in a file cabinet in their room,
    until they have work again. Hover a drawer for whose it is; click it to open its tab;
-4. halls without free rooms, and the dark rooms of computers where nobody works;
-5. the manager's room.
+3. halls without free rooms, and the dark rooms of computers where nobody works;
+4. the variety in the waiting room: it has the stations that take the least room for everyone;
+5. the manager's room;
+6. and only when nothing else is left, places at the stations: those who find none sleep in
+   bunks above each other, under a blanket with their space's name (a gray one after a model's
+   error). The bunks never hide the whiteboard.
 
 Whoever works, waits for you or is done keeps a real desk. The office stays as it is while
 someone walks, and gets its things back after 20 seconds in which they would fit.

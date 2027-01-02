@@ -46,7 +46,7 @@ looking through binoculars. The office cat sits with whoever's terminal you're l
 the state of its git repository. A whiteboard counts the day's finished turns and commits,
 and a tangled cable warns you when two agents work in the same folder. With [Goals](goals/README.md)
 there is a manager too, who comes by with a sign when a goal looks done. When it gets crowded, idle
-agents move to bunks and their desks into file cabinets, and a sign tells you who waits out of sight.
+agents' desks go into file cabinets, some of them sleep in bunks, and a sign tells you who waits out of sight.
 
 ![Five agents at work, reading, writing, typing and looking through binoculars, a ginger cat before one of the desks, and more books on each desk than on the one before](docs/office-work.png)
 

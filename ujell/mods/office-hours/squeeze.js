@@ -3,17 +3,32 @@
 // No imports from "herdr" here: test/ runs this file with node.
 
 // From all there is to the shortest. `bin`: its corner; `keep`: stations nobody needs any more;
-// `bunks`: who is idle sleeps in bunks instead of the stations; `cabinets`: and their desks are
-// drawers; `halls`: also those without free rooms, and dark rooms; `room`: the manager's, who
-// waits in the hall without it.
-const ALL = { bin: true, keep: true, bunks: false, cabinets: false, halls: true, room: true };
-const GIVEN_UP = [{}, { bin: false }, { keep: false }, { bunks: true }, { cabinets: true }, { halls: false }, { room: false }];
+// `cabinets`: the desks of who is idle are drawers; `halls`: also those without free rooms, and
+// dark rooms; `packed`: the stations that take the least room; `room`: the manager's, who waits in
+// the hall without it; `bunks`: how many stacks of them there are, for those idle who find no
+// place at a station. Sleeping there is dull, so they come last and for as few as it takes.
+const ALL = { bin: true, keep: true, cabinets: false, halls: true, packed: false, room: true, bunks: 0 };
+const GIVEN_UP = [{}, { bin: false }, { keep: false }, { cabinets: true }, { halls: false }, { packed: true }, { room: false },
+  { bunks: 1 }, { bunks: 2 }, { bunks: 3 }, { bunks: Infinity }];
 export function levels(manager) {
-  let now = ALL;
-  const all = GIVEN_UP.map((step) => (now = { ...now, ...step }));
-  return manager ? all : all.slice(0, -1).map((l) => ({ ...l, room: false }));
+  let now = manager ? ALL : { ...ALL, room: false };
+  return GIVEN_UP.filter((step) => manager || !("room" in step)).map((step) => (now = { ...now, ...step }));
 }
 export const SQUEEZED = 3; // from this level on it is short of room, and has no garden
+
+// Who of `n` idle agents is at a station, with `bunks` stacks for the others: three to each.
+export const atStations = (n, bunks) => Math.max(0, n - 3 * bunks);
+
+// The stations for `n` people that take the least room.
+export function packed(n) {
+  const kinds = [];
+  for (let left = n; left > 0;) {
+    const kind = left >= 3 ? "sofa" : left === 2 ? "coffee" : "pod";
+    kinds.push(kind);
+    left -= { sofa: 3, coffee: 2, pod: 1 }[kind];
+  }
+  return kinds;
+}
 
 // The first level that fits in `width`, or the last one. Back towards `now`'s left only with
 // `margin` to spare, so that it doesn't go to and fro.
@@ -49,9 +64,14 @@ export const cabinets = (n) => Array.from({ length: Math.ceil(n / DRAWERS) }, (_
 
 // The stacks of bunks for `n` people: [{ x, high, first }], x from the waiting room's left. With
 // the whiteboard on the wall there, two fit below it; more stand beside it, never before it.
+// `after`: where the stations before them end, if there are any.
 export const BUNKS_W = 42, BUNKS_GAP = 8;
-export function stacks(n, board) {
+export function stacks(n, board, after = null) {
   if (!n) return [];
+  if (after !== null) {
+    const high = n <= 2 ? 2 : 3, x = board && high > 2 ? Math.max(board.beside, after) : after;
+    return Array.from({ length: Math.ceil(n / high) }, (_, i) => ({ x: x + i * (BUNKS_W + BUNKS_GAP), high, first: i * high }));
+  }
   if (n <= 2) return [{ x: board ? board.under : 6, high: 2, first: 0 }];
   const row = (x, first) => Array.from({ length: Math.ceil((n - first) / 3) }, (_, i) => ({ x: x + i * (BUNKS_W + BUNKS_GAP), high: 3, first: first + i * 3 }));
   if (!board) return row(6, 0);

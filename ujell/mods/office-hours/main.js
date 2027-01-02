@@ -20,7 +20,7 @@ import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tag
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
 import { CHECKING, Rounds, TODAY_GOALS, checkingNow, closedPanel, goalsDay, hasGoals, managerTip, poseOf as managerPose, readGoals, starsFor } from "./manager.js";
 import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, shortName, stageOf, startedOver, when } from "./quota.js";
-import { BUNKS_GAP, BUNKS_W, DRAWERS, Level, SQUEEZED, cabinets, edges, levels, scrollTo, stacks, turned } from "./squeeze.js";
+import { BUNKS_GAP, BUNKS_W, DRAWERS, Level, SQUEEZED, atStations, cabinets, edges, levels, packed, scrollTo, stacks, turned } from "./squeeze.js";
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
 import { Troubles } from "./trouble.js";
 import { Waits, long } from "./waits.js";
@@ -1088,20 +1088,23 @@ export default class OfficeRooms extends View {
     let sx = waitX + (manager ? 6 : BED_X + SIZE["cat-bed"][0] + 6), places = 0; // the cat's bed comes first
     // Only as many as it takes for everyone; someone on a break can switch to
     // a place left over, if there is one.
-    if (level.bunks) {
-      for (const s of stacks(Object.keys(this.seat).length ? seats : 0, manager ? null : BUNKS_AT)) {
-        stations.push({ kind: "bunks", x: waitX + s.x, w: BUNKS_W, first: s.first, count: s.high });
-        sx = waitX + s.x + BUNKS_W + BUNKS_GAP;
-      }
-    } else for (let k = 0; places < seats || k < keep; k++) {
-      const kind = this.order[k % this.order.length];
+    const all = level.packed && !Object.keys(this.seat).length ? 0 : seats, most = atStations(all, level.bunks);
+    const tight = level.packed ? packed(most) : null;
+    for (let k = 0; tight ? k < tight.length : places < all || k < keep; k++) {
+      const kind = tight ? tight[k] : this.order[k % this.order.length];
       const st = STATIONS[kind];
       stations.push({ kind, x: sx, w: st.w, first: places, count: st.slots.length });
       places += st.slots.length;
       sx += st.w + 8;
     }
+    // The others in bunks.
+    const stationsEnd = places ? sx - waitX : null;
+    for (const s of stacks(Math.max(0, all - places), manager ? null : BUNKS_AT, stationsEnd)) {
+      stations.push({ kind: "bunks", x: waitX + s.x, w: BUNKS_W, first: places + s.first, count: s.high });
+      sx = waitX + s.x + BUNKS_W + BUNKS_GAP;
+    }
     // Room for the stations and a plant.
-    const waitMin = Math.max(!manager ? WAIT_MIN : level.bunks ? WAIT_TIGHT : WAIT_BARE, sx - waitX + 20);
+    const waitMin = Math.max(!manager ? WAIT_MIN : level.packed ? WAIT_TIGHT : WAIT_BARE, sx - waitX + 20);
     // Then, behind a brick wall each, the other machines' offices: a hall, then a
     // room per space with someone at work (or one dark room).
     const buildings = [];
@@ -1275,7 +1278,7 @@ export default class OfficeRooms extends View {
     // Only to places there already are, so the waiting room doesn't grow.
     const limit = info.places;
     const options = [];
-    for (let i = 0; i < limit; i++) if (!taken.has(i) && info.kindOf(i) !== info.kindOf(from)) options.push(i);
+    for (let i = 0; i < limit; i++) if (!taken.has(i) && info.kindOf(i) !== info.kindOf(from) && info.kindOf(i) !== "bunks") options.push(i);
     if (!options.length) return;
     const to = options[Math.floor(Math.random() * options.length)];
     const a = info.posOf(from), b = info.posOf(to);
@@ -1304,7 +1307,7 @@ export default class OfficeRooms extends View {
     const idle = (a) => a.status === "idle" && !this.trip[a.address] && !troubles.stays(a, now)
       && (this.spot[a.address] === "couch" || (!this.spot[a.address] && !this.started));
     const lays = ladder.map((l) => this.layout({ rooms, seats: seatCount, machines, free, goals, idle }, l));
-    const walking = Object.keys(this.trip).length > 0;
+    const walking = Object.keys(this.trip).length > 0, before = this.level;
     this.level = this.fitting.choose(lays.map(widthOf), Math.ceil(W / 2), SLOT + 2, walking, now);
     const calm = this.fitting.due(now);
     if (calm !== null && !(this.calmAt > now)) {
@@ -1313,7 +1316,7 @@ export default class OfficeRooms extends View {
     }
     const level = ladder[this.level], lay = lays[this.level], binW = level.bin ? BIN_W : 0;
     let needU = widthOf(lay);
-    this.keptStations = level.bunks ? 0 : lay.stations.length;
+    this.keptStations = level.packed ? 0 : lay.stations.length;
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
     const S = this.S;
     this.ox = 0;
@@ -1535,7 +1538,8 @@ export default class OfficeRooms extends View {
       drawn.add(key);
       if (!this.revealed.has(key)) {
         this.revealed.add(key);
-        if (settled) {
+        // Not when the office was rearranged to fit: people sit there already.
+        if (settled && this.level === before) {
           this.fading[key] = 1;
           cx.timer.after(40, (cx) => {
             this.fading[key] = 0;
