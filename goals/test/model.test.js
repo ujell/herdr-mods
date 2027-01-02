@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { apply, askChanges, askFinished, plainChanges, dayCount, due, forOthers, format, gitDid, goalsOf, issueOf, linkIn, lookBack, open, parse, parseGoal, parseToken, formatGoal, readChanges, readSuggestion, readVerdicts, same, spaceOf, tidy, today, undoOf } from "../model.js";
+import { apply, askChanges, askFinished, plainChanges, dayCount, due, forOthers, format, gitDid, goalsOf, issueOf, learn, linkIn, lookBack, marksOf, newlySaid, open, parse, parseGoal, parseToken, formatGoal, readChanges, readSuggestion, readVerdicts, same, spaceOf, tidy, today, undoOf } from "../model.js";
 import { ollama } from "../ollama.js";
 
 const NOW = new Date(2026, 5, 10, 12).getTime();
@@ -148,6 +148,21 @@ test("a removed goal or step comes back where it was", () => {
   const both = parse("## Today\n\n- [ ] A\n\n## Done\n\n- [x] A\n");
   apply(both, { do: "remove", title: "A", from: "done" }, NOW);
   assert.deepEqual([titles(both, "today"), titles(both, "done")], [["A"], []]);
+});
+
+test("after Not yet only what is new counts, and the answer stays", () => {
+  const said = [{ title: "a", text: "It works with the app\nweek 65%" }, { title: "b", text: "Ready" }], marks = marksOf(said);
+  assert.deepEqual(newlySaid(said, marks), []);
+  assert.deepEqual(newlySaid([{ title: "a", text: "It works with the app\n  week 66%\nFixed the login" }, said[1]], marks), [{ title: "a", text: "Fixed the login" }]);
+  const no = { finished: true, why: "It works", no: true, issue: null, at: 1, by: "x" }, stamp = { at: 2, by: "y" };
+  assert.equal(learn(no, { finished: false, why: "Nothing new", no: false }, stamp), no);
+  assert.equal(learn(no, undefined, stamp), no);
+  assert.deepEqual(learn(no, { finished: true, why: "Merged", no: false }, stamp), { ...no, why: "Merged", no: false, ...stamp });
+  assert.deepEqual(learn({ finished: true, why: "x", no: false }, { no: true }, stamp), { finished: true, why: "x", no: true, ...stamp });
+  assert.deepEqual(learn({ finished: true, why: "x", no: false }, { finished: false, why: "", no: false }, stamp).finished, false);
+  const open_ = { finished: false, why: "a", no: false };
+  assert.equal(learn(open_, { finished: false, why: "b", no: false }, stamp), open_);
+  assert.match(askFinished([{ title: "A" }], { name: "p", git: [], said: [], refused: { A: "It works" } })[1].content, /1\. A\n   Not yet: [^\n]*"It works"/);
 });
 
 test("other mods read the goals of today, what looks done and what waits", () => {

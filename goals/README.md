@@ -28,8 +28,9 @@ Not yet; point at it to see which one.
 - **Remove** a goal or a step with the × that shows when you point at it, or type "remove
   the export goal". After the × there is an Undo for ten seconds.
 - **Looks done:** when an agent stops or its tab is closed, the model looks at the goals of
-  that project. Only you tick a goal off. After **Not yet** it doesn't suggest it again
-  until something new happens.
+  that project. Only you tick a goal off. After **Not yet** only
+  what agents say and git does from then on counts, so it doesn't suggest it again for the
+  same reason.
 - **In the morning** (from four o'clock) it says what you finished last and what is left.
 - **A time** rings with a notification in Herdr and a sound; one you missed, at the next start.
 - **The terminal button** starts your most used agent in a tab named after the goal. It
@@ -110,6 +111,7 @@ commits are made as "Goals", without your name, but the server knows who pushed 
 To see whether goals of a project are finished, it reads git's log of what was
 committed, merged and pulled there since the goal was added, and the last 40 lines of
 the terminals of that project's agents once they stop. These lines are kept in memory only.
+After a "Not yet", Herdr's shared values keep a short checksum of each, to tell what is new.
 They go to Ollama and nowhere else; Ollama's cloud models are used only if you
 name one. A `host` on another computer gets them too.
 

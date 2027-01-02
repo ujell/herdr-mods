@@ -12,7 +12,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { readdir, unlink, writeFile } from "fs/promises";
 import { agents, appHome, checking, exec, hc, home, knownAgents, layout, notify, playSound, props, readTextFile, run, setShared, shared, spaces, theme, window, writeTextFile } from "herdr";
-import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, forOthers, format, gitDid, goalsOf, issueOf, lastLines, linkIn, lookBack, open, parse, parseToken, plainChanges, readChanges, readSuggestion, readVerdicts, same, sayChange, sayTime, tidy, today, undoOf } from "./model.js";
+import { CHANGES, GIT, VERDICTS, apply, askChanges, askFinished, dayCount, dayStart, due, forOthers, format, gitDid, goalsOf, hash, issueOf, lastLines, learn, linkIn, lookBack, marksOf, newlySaid, open, parse, parseToken, plainChanges, readChanges, readSuggestion, readVerdicts, same, sayChange, sayTime, tidy, today, undoOf } from "./model.js";
 import { HOST, ollama } from "./ollama.js";
 import { isRepo, mergeHints, sync } from "./sync.js";
 
@@ -20,6 +20,7 @@ import { isRepo, mergeHints, sync } from "./sync.js";
 // found, by: the computer that found it }. The same on all computers that sync.
 const HINTS = "goals.hints";
 const SEEN = "goals.seen"; // title -> the evidence that was judged, on this computer
+const REFUSED = "goals.refused"; // title -> { at: when you said not yet, marks: of what agents had said by then }, on this computer
 const COMPUTER = "goals.computer"; // what tells this computer from others; it is random
 const SYNC = "goals.sync"; // { error } of the last sync, or null
 const RUNG = "goals.rung"; // title -> the time it rang for
@@ -35,11 +36,10 @@ const SYNC_MS = 60000; // how often it looks for what other computers changed
 const SYNC_SOON_MS = 10000; // and after a change here
 const UNDO_MS = 10000;
 const LATE_MS = 10 * 60000;
+const SETTLE_MS = 30000; // after the start, until the agents that are there have been read
 const DRAG_PX = 5; // a press that moves less is a click
 // What a stored color name looks like, as on the Spaces panel's avatars.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-
-const hash = (text) => { let h = 5381; for (const c of text) h = (h * 33 + c.codePointAt(0)) >>> 0; return h.toString(36); };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -87,6 +87,7 @@ export default class Goals extends View {
     this.checkedAt = 0;
     this.pending = new Set(); // projects where something happened
     this.first = true;
+    this.lookedAt = null; // when it first looked at the agents
     this.live = new Map(); // agents at the last look
     this.said = new Map(); // agent -> { project, title, status, text }, also after its tab is closed
     this.minute = 0;
@@ -286,11 +287,25 @@ export default class Goals extends View {
     this.live = now;
     if (this.first) for (const p of wanted) this.pending.add(p); // the look back when you start
     this.first = false;
+    this.lookedAt ??= Date.now();
+    this.noteRefused();
     if (!this.checking && this.pending.size && Date.now() - this.checkedAt > CHECK_GAP_MS) {
       const [name] = this.pending;
       this.pending.delete(name);
       this.check(name, cx);
     }
+  }
+
+  // What agents had said when you answered "Not yet" is no reason to suggest it again. The panel
+  // takes the answer, but only the copy that looks at the agents knows what they said.
+  noteRefused() {
+    if (Date.now() - this.lookedAt < SETTLE_MS) return;
+    const hints = shared(HINTS) ?? {}, before = shared(REFUSED) ?? {};
+    const next = Object.fromEntries(open(this.doc).filter((g) => hints[g.title]?.no).map((g) => {
+      const { at } = hints[g.title], known = before[g.title];
+      return [g.title, known?.at === at ? known : { at, marks: marksOf([...this.said.values()].filter((s) => s.project === g.project)) }];
+    }));
+    if (!same(next, before)) setShared(REFUSED, next);
   }
 
   // Keeps the end of what an agent said, as it is gone with its tab.
@@ -308,10 +323,7 @@ export default class Goals extends View {
   // Adds to what is known of goals, and forgets those that aren't open any more.
   hint(news) {
     const hints = shared(HINTS) ?? {}, stamp = { at: Date.now(), by: this.computer() };
-    // Still not finished is no news, whatever the reason is called this time.
-    const still = (h, n) => h && (same({ ...h, ...n }, h) || (!h.finished && !h.no && !h.issue && n.finished === false));
-    const known = (h, n) => (!n || still(h, n) ? h : { ...h, ...n, ...stamp });
-    const next = Object.fromEntries(open(this.doc).filter((g) => hints[g.title] || news[g.title]).map((g) => [g.title, known(hints[g.title], news[g.title])]));
+    const next = Object.fromEntries(open(this.doc).filter((g) => hints[g.title] || news[g.title]).map((g) => [g.title, learn(hints[g.title], news[g.title], stamp)]));
     if (!same(next, hints)) setShared(HINTS, next);
     this.tell();
   }
@@ -380,26 +392,35 @@ export default class Goals extends View {
     this.checking = name;
     cx.spawn(async (cx) => {
       try {
+        const hints = shared(HINTS) ?? {}, refusal = (g) => (hints[g.title]?.no ? hints[g.title] : null);
+        const sinceOf = (g) => Math.max(dayStart(g.since ?? today(Date.now())), refusal(g)?.at ?? 0);
         const gitIn = async (folder, on, of) => {
           const r = await exec("git", GIT, { cwd: folder, on, timeout: 10000 }).catch(() => null);
-          return r?.code === 0 ? gitDid(r.stdout, Math.min(...of.map((g) => dayStart(g.since ?? today(Date.now()))))) : [];
+          return r?.code === 0 ? gitDid(r.stdout, Math.min(...of.map(sinceOf))) : [];
         };
-        const git = space?.folder ? await gitIn(space.folder, space.machine, goals) : [], own = {};
-        // A goal can have a folder of its own on this computer, such as another worktree.
-        for (const g of goals) if (g.folder && !(space && !space.machine && g.folder === space.folder)) own[g.title] = await gitIn(g.folder, null, [g]);
-        const said = [...this.said.values()].filter((s) => s.project === name).slice(-4);
-        const hints = shared(HINTS) ?? {}, judged = shared(SEEN) ?? {}, seen = (g) => hash(JSON.stringify([git, said, ...(own[g.title]?.length ? [own[g.title]] : [])]));
-        // The same evidence isn't judged twice, and a closed issue needs no judging.
-        const asked = goals.filter((g) => (git.length || said.length || own[g.title]?.length) && judged[g.title] !== seen(g) && !(hints[g.title]?.issue && hints[g.title].finished && !hints[g.title].no));
-        if (!asked.length) return;
-        setShared(CHECKING, { project: name, at: Date.now() });
-        cx.notify();
-        const verdicts = readVerdicts(await this.ask(cx, askFinished(asked, { name, git, said, own }), VERDICTS), asked);
-        const titles = new Set(open(this.doc).map((g) => g.title));
-        setShared(SEEN, { ...Object.fromEntries(Object.entries(shared(SEEN) ?? {}).filter(([title]) => titles.has(title))), ...Object.fromEntries(verdicts.map((v) => [v.title, seen(asked.find((g) => g.title === v.title))])) });
-        // That nothing shows it here says nothing against what another computer found.
-        const elsewhere = (h) => h?.finished && h.by && h.by !== this.computer();
-        this.hint(Object.fromEntries(verdicts.filter((v) => v.finished || !elsewhere((shared(HINTS) ?? {})[v.title])).map((v) => [v.title, { finished: v.finished, why: v.why, no: false }])));
+        const all = [...this.said.values()].filter((s) => s.project === name).slice(-4), fresh = goals.filter((g) => !refusal(g));
+        // One you said "Not yet" to is asked about alone, with only what came since.
+        for (const group of [fresh, ...goals.filter(refusal).map((g) => [g])].filter((of) => of.length)) {
+          const no = refusal(group[0]), noted = (shared(REFUSED) ?? {})[group[0].title];
+          const git = space?.folder ? await gitIn(space.folder, space.machine, group) : [], own = {};
+          // A goal can have a folder of its own on this computer, such as another worktree.
+          for (const g of group) if (g.folder && !(space && !space.machine && g.folder === space.folder)) own[g.title] = await gitIn(g.folder, null, [g]);
+          // Until it is noted what agents had said by then, what they say isn't known to be new.
+          const said = !no ? all : noted?.at === no.at ? newlySaid(all, noted.marks) : [];
+          const judged = shared(SEEN) ?? {}, seen = (g) => hash(JSON.stringify([git, said, ...(own[g.title]?.length ? [own[g.title]] : [])]));
+          // The same evidence isn't judged twice, and a closed issue needs no judging.
+          const asked = group.filter((g) => (git.length || said.length || own[g.title]?.length) && judged[g.title] !== seen(g) && !(hints[g.title]?.issue && hints[g.title].finished && !no));
+          if (!asked.length) continue;
+          setShared(CHECKING, { project: name, at: Date.now() });
+          cx.notify();
+          const verdicts = readVerdicts(await this.ask(cx, askFinished(asked, { name, git, said, own, refused: no ? { [group[0].title]: no.why } : {} }), VERDICTS), asked);
+          const titles = new Set(open(this.doc).map((g) => g.title));
+          setShared(SEEN, { ...Object.fromEntries(Object.entries(shared(SEEN) ?? {}).filter(([title]) => titles.has(title))), ...Object.fromEntries(verdicts.map((v) => [v.title, seen(asked.find((g) => g.title === v.title))])) });
+          // That nothing shows it here says nothing against what another computer found, and an
+          // answer you gave while the model was thinking is newer than what it thought.
+          const now = shared(HINTS) ?? {}, elsewhere = (h) => h?.finished && h.by && h.by !== this.computer(), answered = (v) => now[v.title]?.no && now[v.title].at !== no?.at;
+          this.hint(Object.fromEntries(verdicts.filter((v) => !answered(v) && (v.finished || !elsewhere(now[v.title]))).map((v) => [v.title, { finished: v.finished, why: v.why, no: false }])));
+        }
       } catch { /* No model, no suggestions: the box says so when you type. */ } finally {
         this.checking = null;
         if (shared(CHECKING)) setShared(CHECKING, null);
