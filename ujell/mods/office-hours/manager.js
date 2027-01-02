@@ -78,12 +78,13 @@ export class Rounds {
   }
 }
 
-// What he does where he is.
-export function poseOf(does, goals, checking) {
+// What he does where he is. Without a room (`desk` false) he stands in the hall and reads.
+export function poseOf(does, goals, checking, desk = true) {
   if (does !== "home") return does;
   if (checking) return "notes";
-  if (!goals.known) return "idle";
-  return !goals.today.length ? "empty" : goals.done === goals.today.length ? "sip" : "idle";
+  const usual = desk ? "idle" : "read";
+  if (!goals.known) return usual;
+  return !goals.today.length ? "empty" : goals.done === goals.today.length ? "sip" : usual;
 }
 
 const clock = (at) => /\d{2}:\d{2}$/.exec(at ?? "")?.[0];

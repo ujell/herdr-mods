@@ -149,8 +149,31 @@ whiteboard and the ginger cat's bed move in with him.
 
 Hover him for what is left today, and click him to open the Goals panel. For a goal without a
 project, or with one that has no room here, he stays at his desk. When the window is too narrow
-for his room, he isn't there, and the board and the bed are in the waiting room. Turn him off in
-the settings panel or with `"manager": false`.
+for his room, he stands by the door in the hall and reads his clipboard, does all of the above
+from there, and the board and the bed are in the waiting room. Turn him off in the settings
+panel or with `"manager": false`.
+
+### When the office gets too long
+
+![A crowded office: file cabinets beside the desks, two stacks of bunks with sleeping agents, and two other computers' offices; below, a narrower one with a red sign at its right edge that says who is waiting out of sight](../docs/office-long.png)
+
+With many agents, or a narrow window, the office gives things up one after the other, only as
+far as it must:
+
+1. the bin's corner, then stations in the waiting room that nobody needs;
+2. the stations altogether: idle agents sleep in bunks above each other, under a blanket with
+   their space's name (a gray one after a model's error). The bunks never hide the whiteboard;
+3. idle agents' desks: each becomes a drawer with their photo in a file cabinet in their room,
+   until they have work again. Hover a drawer for whose it is; click it to open its tab;
+4. halls without free rooms, and the dark rooms of computers where nobody works;
+5. the manager's room.
+
+Whoever works, waits for you or is done keeps a real desk. The office stays as it is while
+someone walks, and gets its things back after 20 seconds in which they would fit.
+
+If that isn't enough, scroll sideways over the office (or turn the mouse wheel). A sign at the
+edge says what is out of sight, and is red when an agent there waits for you; click it to go
+there. The office never scrolls by itself.
 
 ### Commits, pushes and shared folders
 
@@ -370,7 +393,7 @@ with your terminals:
 The scene is 78 art pixels tall and is drawn at 3 px per art pixel when it fits
 (about 234 px tall and wide enough for every room), else at 2 px (156 px). A
 taller block shows more wall above the rooms. When the rooms don't fit the
-width at 2 px, the strip is cut off on the right.
+width at 2 px, [it makes do with less](#when-the-office-gets-too-long), and then scrolls.
 
 Room colors come from the shared `space.colors` key that a spaces sidebar mod
 sets (as [Spaces extended](../spaces-extended/README.md) does); without

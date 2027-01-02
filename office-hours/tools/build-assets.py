@@ -553,6 +553,38 @@ def parcel():
 
 # The cable between two desks whose agents work in the same folder: along the floor, up to a
 # desk, and the knot.
+def painted(w, h, rects):
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    for x, y, rw, rh, color in rects:
+        draw.rectangle((x, y, x + rw - 1, y + rh - 1), fill=rgba(color))
+    return im
+
+
+def cabinet(drawers):
+    """The desks of who is idle when the office is short of room: a drawer of 8 each, with a
+    frame for the photo of whose it is (at 3, 3 in the first; main.js puts it there)."""
+    h = drawers * 8 + 3
+    rects = [(0, 0, 18, h, "#3a2a26"), (1, 1, 16, 1, "#c3cad6")]
+    for k in range(drawers):
+        y = 2 + k * 8
+        rects += [(1, y, 16, 7, "#9aa5b8"), (1, y, 16, 1, "#aeb8c9"), (1, y + 6, 16, 1, "#7f8a9e"),
+                  (2, y, 10, 6, "#fffdf5"), (13, y + 3, 3, 1, "#3a2a26")]
+    return painted(18, h, rects)
+
+
+def bunks(high):
+    """Beds above each other, 15 each, with a ladder; main.js puts sleepers and blankets in."""
+    h = high * 15 + 2
+    rects = [(0, 0, 34, h, "#3a2a26"), (1, 1, 32, h - 2, "#e9edf4")]
+    for k in range(high):
+        y = 1 + k * 15
+        rects += [(2, y + 1, 30, 13, "#3a2a26"), (3, y + 2, 28, 12, "#39456a"), (3, y + 6, 10, 3, "#f4f6fa"), (27, y + 3, 2, 2, "#ffcf3a")]
+    rects += [(34, 1, 1, h - 1, "#6b7488"), (40, 1, 1, h - 1, "#6b7488")]
+    rects += [(35, y, 5, 1, "#8a93a5") for y in range(4, h - 1, 6)]
+    return painted(41, h, rects)
+
+
 def manager_desk():
     """The manager's: dark wood, closed to the front, with papers and a cup on it (8 above its top)."""
     w = 38
@@ -1404,6 +1436,8 @@ THING_SHEETS = {
     "s-post": ("courier-walk", "courier-idle", "parcel", "commit-paper"),
     # Only with Goals.
     "s-manager": (*(f"manager-{anim}" for anim in C.MANAGER_ANIMATIONS), "manager-desk", "manager-chair", "done-sign", "goal-star"),
+    # Only when it's short of room.
+    "s-squeeze": (*(f"cabinet-{n}" for n in range(1, 5)), "bunks-2", "bunks-3"),
     "s-trouble": ("battery-empty", "smoke", "sparks", "bubble-puzzled", "rain-cloud"),
     "s-tv": ("tv-on", "tv-off"),
     "s-dog": ("dog-r", "dog-l", "dog-walk-r", "dog-walk-l", "dog-sleep"),
@@ -1550,6 +1584,11 @@ def main():
     save_strip("courier-walk", C.frames_for(ident, C.COURIER, "walk"), C.ANIMATIONS["walk"][0], sizes)
     save_anim("courier-idle", C.frames_for(ident, C.COURIER, "idle"), C.ANIMATIONS["idle"][0], sizes)
     save_still("parcel", parcel(), sizes)
+
+    for n in range(1, 5):
+        save_still(f"cabinet-{n}", cabinet(n), sizes)
+    for n in (2, 3):
+        save_still(f"bunks-{n}", bunks(n), sizes)
 
     # The manager, who keeps an eye on your goals, and what is in his room.
     for anim, (ms, _) in C.MANAGER_ANIMATIONS.items():

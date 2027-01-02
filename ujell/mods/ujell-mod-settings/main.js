@@ -541,7 +541,7 @@ export default class ModSettings extends View {
         this.row(t, "Weather", null, this.segmented(t, "weather", WEATHERS, p.weather ?? null, (weather, cx) => this.setProp("office-hours", { weather }, cx))),
       ], "Latitude, then longitude, in degrees; north and east are positive. With weather on Auto they are sent to open-meteo.com every half hour."),
       this.group(t, "People", [
-        this.row(t, "Manager", "Has a room of his own and keeps an eye on your goals. Only there with Goals, in a window wide enough.",
+        this.row(t, "Manager", "Keeps an eye on your goals, in a room of his own if there is space. Only there with Goals.",
           this.toggle(t, "office-manager", p.manager !== false, (_e, cx) => this.setProp("office-hours", { manager: p.manager === false ? null : false }, cx))),
       ]),
       ...this.festive(t, p),

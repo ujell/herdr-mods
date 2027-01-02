@@ -1103,6 +1103,9 @@ _NOTES = [{"arm_r": "note", "face": "line_l"}, {"arm_r": "note2", "face": "line_
 MANAGER_ANIMATIONS = {
     "idle": (500, _times((14, _DESK), (1, {**_DESK, "face": "blink"}), (15, _DESK), (2, {**_DESK, "face": "line_l"}),
                          (2, {**_DESK, "face": "line_r"}), (12, _DESK), (1, {**_DESK, "face": "blink"}), (13, _DESK))),
+    # Without his room he stands by the door in the hall and reads what is on it.
+    "read": (500, _times((9, {**_DESK, "face": "line_l"}), (9, {**_DESK, "face": "line_r"}), (5, _DESK), (1, {**_DESK, "face": "blink"}), (8, _DESK),
+                         (10, {**_DESK, "face": "line_l"}), (10, {**_DESK, "face": "line_r"}), (8, _DESK))),
     # Goals looks at something, and he takes notes.
     "notes": (500, [{**p, "arm_l": "list_up"} for p in _NOTES * 3] + _times((5, {**_DESK, "face": "line_l"}), (3, _DESK))),
     # You ticked off a step: so does he, and nods. As long as STEP_MS in manager.js.

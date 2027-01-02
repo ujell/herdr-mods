@@ -90,7 +90,9 @@ test("what he does at his desk", () => {
   assert.equal(pose(read(goal("Read", { list: "whenever" }))), "empty");
   assert.equal(pose(readGoals(null, NOW)), "idle");
   assert.equal(pose(read(goal("a")), "shop"), "notes");
-  for (const p of ["idle", "sip", "empty", "notes", "cheer", "look", "sign"]) assert.ok(SIZE[`manager-${p}`] && partOf(`manager-${p}`), p);
+  // In the hall, without his room, he reads; the rest is the same.
+  assert.deepEqual([read(goal("a")), readGoals(null, NOW), read()].map((g) => poseOf("home", g, null, false)), ["read", "read", "empty"]);
+  for (const p of ["idle", "read", "nod", "sip", "empty", "notes", "cheer", "look", "sign"]) assert.ok(SIZE[`manager-${p}`] && partOf(`manager-${p}`), p);
   assert.ok(STRIPS["manager-walk"]);
 });
 

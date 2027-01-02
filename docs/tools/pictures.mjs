@@ -417,6 +417,21 @@ SCENES["office-work"] = async () => {
   v.ticks = 12; // The page goes over.
   return page(frame(v.render(cx).html(), 760, 160, "border:0;border-radius:9px"), 760, 160);
 };
+// Crowded: bunks and cabinets, and narrower still, a sign for who is out of sight.
+SCENES["office-long"] = async () => {
+  const spaces = [["a", "storefront"], ["b", "billing"], ["c", "search"], ["x", "jobs", "build-box"], ["y", "ml", "gpu-box"]].map(([id, name, machine]) => ({ id, name, ...(machine ? { machine } : {}) }));
+  const models = ["claude", "openai/gpt-6.1-sol", "google/gemma"], strips = [];
+  const agents = [...Array.from({ length: 10 }, (_, i) => ({ space: "abc"[i % 3], status: i < 4 ? "idle" : "working", model: models[i % 3] })),
+    ...["working", "working", "working", "blocked"].map((status, i) => ({ space: i < 2 ? "x" : "y", status, model: "claude" }))].map((a) => ({ ...a, age: 20, app: a.model === "claude" ? "claude-code" : "opencode" }));
+  for (const width of [1500, 1100]) {
+    H.shared = { "office-hours.waste": { n: 0, closed: [] }, "office-hours.born": 1 };
+    const v = await start("office-hours", { sky: "day", decorationsShow: "spring", demo: { only: true, spaces, agents, today: { done: 9, commits: 4, waited: 12 }, goals: [{ title: "Load test", project: "billing", list: "today", done: false }] } });
+    v.size = { width, height: 160 };
+    v.render(cx); // everyone is where they belong
+    strips.push(frame(v.render(cx).html(), width, 160, "border:0;border-radius:9px"));
+  }
+  return page(`<div style="display:flex;flex-direction:column;gap:12px">${strips.join("")}</div>`, 1500, 332);
+};
 // The manager with Goals: at his desk, and in a room where a goal looks done.
 SCENES["office-manager"] = async () => {
   const goal = (title, done, looksDone = null) => ({ title, project: "storefront", list: "today", at: null, done, looksDone, steps: [] });

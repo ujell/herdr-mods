@@ -20,6 +20,7 @@ import { TAG_W, cable, filesTag, filesTip, glaring, pushed, sharing, sideOf, tag
 import { animOf, fileOf, frameAt, partOf, TICK_MS } from "./frames.js";
 import { CHECKING, Rounds, TODAY_GOALS, checkingNow, closedPanel, goalsDay, hasGoals, managerTip, poseOf as managerPose, readGoals, starsFor } from "./manager.js";
 import { BLOCK, REFRESH_TICKS, leftOf, ownerOf, plateColor, poseAt, posesOf, quotaTip, shortName, stageOf, startedOver, when } from "./quota.js";
+import { BUNKS_GAP, BUNKS_W, DRAWERS, Level, SQUEEZED, cabinets, edges, levels, scrollTo, stacks, turned } from "./squeeze.js";
 import { TODAY, Watcher, dayOf, midnight, record, short, totals, withCommits } from "./today.js";
 import { Troubles } from "./trouble.js";
 import { Waits, long } from "./waits.js";
@@ -121,6 +122,13 @@ const MANAGER_BED_X = 17, MANAGER_DESK_X = 57;
 const LAMP_FROM = BOARD_X + 52 + 9; // so that lamp hangs no nearer than this,
 const WAIT_MIN = 108;        // and the room is wide enough for its plate too
 const WAIT_BARE = 70;        // also when the board hangs in the manager's
+// Short of room (squeeze.js): a cabinet for idle agents' desks and the gap after it, a room with
+// nothing but that, the waiting room with nobody in it, and the stacks of bunks with the board on
+// the wall: two fit under it, beside the cat's bed, three stand beside it.
+const CABINET_W = 20, CABINET_ROOM = 48, WAIT_TIGHT = 54;
+const BUNKS_AT = { under: 35, beside: BOARD_X + 52 + 3 };
+const BUNK_H = 15, BLANKET_H = 5;
+const STAND_W = 24;          // the manager beside the hall's door, when his room is gone
 const COUNT_EVERY = 4;      // ticks between two looks at whose turn or wait ended
 const PARCELS_MAX = 3;       // desks the courier still has to go to; more pushes at once are one too many
 // Gardens between the other machines' offices, when there's room: at most this wide.
@@ -231,8 +239,10 @@ function slotsOf(r, x0) {
   });
 }
 const racksOf = (r) => Math.min(RACK_MAX, r.terms?.length ?? 0);
-// The desks, then the racks.
-const roomWidth = (r) => ROOM_PAD + slotsOf(r, 0).reduce((n, s) => n + s.w, 0) + RACK_W * racksOf(r);
+const desksWidth = (r) => slotsOf(r, 0).reduce((n, s) => n + s.w, 0);
+// The desks, the cabinets with the others' (r.filed), then the racks.
+const roomWidth = (r) => Math.max(r.agents.length ? 0 : CABINET_ROOM,
+  ROOM_PAD + desksWidth(r) + CABINET_W * cabinets(r.filed?.length ?? 0).length + RACK_W * racksOf(r));
 
 // The lamp for a folder's git status (the core's git.js): red (blinking) with conflicts,
 // amber with changes not committed, blue with commits to push or pull, else green; gray
@@ -522,6 +532,8 @@ export default class OfficeRooms extends View {
     this.stamps = {};    // address -> the tick from which it stamps a commit
     this.parcels = [];   // addresses with something pushed, for the courier to fetch
     this.courier = null; // { pos, dur, walking, bag, to } while the courier is in
+    this.fitting = new Level(); // what it gives up to fit the window
+    this.scrollX = 0; // px, when the office is longer than the window
     this.rounds = new Rounds();
     // The manager, while he has a room: { place, trip, pos }. `place`: the space whose room he
     // stands at, or null at his desk; `trip`: { to, target, dur } while he walks.
@@ -1048,54 +1060,67 @@ export default class OfficeRooms extends View {
     return r.demo ? { branch: r.branch, upstream: true, ahead: 0, behind: 0, changes: 0, conflicts: 0, ...r.demo } : this.git?.[r.key];
   }
 
-  // Where everything goes, in u, for a given number of waiting room places and
-  // at least `keep` stations; `manager`: with a room for him.
+  // Where everything goes, in u, for a given number of waiting room places (`seats`), with what
+  // `level` (squeeze.js) leaves. `free`: our free rooms; `goals`: there's a manager; `idle`:
+  // whose desk may go in a cabinet.
   // The other machines' buildings come after the waiting room and the street; their
   // x is relative to the annex's start until render knows where that is.
-  layout(rooms, seats, machines, keep = 0, startX = 0, manager = false) {
-    let x = startX;
+  layout({ rooms, seats, machines, free, goals, idle }, level) {
+    const keep = level.keep ? this.keptStations ?? 0 : 0, manager = level.room;
+    let x = level.bin ? BIN_W : 0;
     const placed = [];
-    for (const r of rooms) {
+    for (const all of rooms) {
+      const isFiled = all.agents.map((a) => level.cabinets && idle(a));
+      const r = { ...all, agents: all.agents.filter((_, i) => !isFiled[i]), lamps: all.lamps?.filter((_, i) => !isFiled[i]), filed: all.agents.filter((_, i) => isFiled[i]) };
       const w = roomWidth(r);
       placed.push({ ...r, x, w });
       x += w + DIVIDER;
     }
     // The hall with the door to the free rooms, the manager's room, then the waiting room
-    // with its stations until there are places for everyone idle.
-    const lobbyX = x;
-    const managerX = manager ? lobbyX + LOBBY_W + DIVIDER : null;
-    const waitX = manager ? managerX + MANAGER_W + DIVIDER : lobbyX + LOBBY_W + DIVIDER;
+    // with its stations until there are places for everyone idle. Without his room he stands in
+    // the hall.
+    const lobbyX = x, standX = goals && !manager ? lobbyX + LOBBY_W - 10 : null;
+    const lobbyW = standX !== null ? LOBBY_W + STAND_W - 10 : level.halls || free.length ? LOBBY_W : 0;
+    const roomsEnd = lobbyX + (lobbyW ? lobbyW + DIVIDER : 0);
+    const managerX = manager ? roomsEnd : null;
+    const waitX = manager ? managerX + MANAGER_W + DIVIDER : roomsEnd;
     const stations = [];
     let sx = waitX + (manager ? 6 : BED_X + SIZE["cat-bed"][0] + 6), places = 0; // the cat's bed comes first
     // Only as many as it takes for everyone; someone on a break can switch to
     // a place left over, if there is one.
-    for (let k = 0; places < seats || k < keep; k++) {
+    if (level.bunks) {
+      for (const s of stacks(Object.keys(this.seat).length ? seats : 0, manager ? null : BUNKS_AT)) {
+        stations.push({ kind: "bunks", x: waitX + s.x, w: BUNKS_W, first: s.first, count: s.high });
+        sx = waitX + s.x + BUNKS_W + BUNKS_GAP;
+      }
+    } else for (let k = 0; places < seats || k < keep; k++) {
       const kind = this.order[k % this.order.length];
       const st = STATIONS[kind];
-      stations.push({ kind, x: sx, first: places, count: st.slots.length });
+      stations.push({ kind, x: sx, w: st.w, first: places, count: st.slots.length });
       places += st.slots.length;
       sx += st.w + 8;
     }
     // Room for the stations and a plant.
-    const waitMin = Math.max(manager ? WAIT_BARE : WAIT_MIN, sx - waitX + 20);
+    const waitMin = Math.max(!manager ? WAIT_MIN : level.bunks ? WAIT_TIGHT : WAIT_BARE, sx - waitX + 20);
     // Then, behind a brick wall each, the other machines' offices: a hall, then a
     // room per space with someone at work (or one dark room).
     const buildings = [];
     let ax = 0;
     for (const m of machines) {
-      const hall = ax + WALL_W;
-      let ix = hall + LOBBY_W + DIVIDER;
+      const hall = ax + WALL_W, hasHall = level.halls || m.offline || m.free.length > 0;
+      let ix = hall + (hasHall ? LOBBY_W + DIVIDER : 0);
       const inner = [];
       for (const r of m.rooms) {
         const w = roomWidth(r);
         inner.push({ ...r, x: ix, w, remote: true });
         ix += w + DIVIDER;
       }
-      if (!inner.length) ix += CLOSED_W + DIVIDER;
-      buildings.push({ name: m.name, x: ax, hall, end: ix - DIVIDER, rooms: inner, free: m.free, style: m.style, offline: m.offline });
+      const closed = !inner.length && (level.halls || !hasHall); // the dark room
+      if (closed) ix += CLOSED_W + DIVIDER;
+      buildings.push({ name: m.name, x: ax, hall, hasHall, closed, end: ix - DIVIDER, rooms: inner, free: m.free, style: m.style, offline: m.offline });
       ax = ix - DIVIDER;
     }
-    return { placed, lobbyX, managerX, waitX, waitMin, stations, buildings, annexW: ax };
+    return { placed, lobbyX, lobbyW, standX, managerX, waitX, waitMin, stations, buildings, annexW: ax };
   }
 
   // Lowest free waiting room place for everyone headed there ("couch" below means
@@ -1272,25 +1297,31 @@ export default class OfficeRooms extends View {
     const seatCount = this.seats(list);
     // A station, once there, stays while the office is open, so the office doesn't
     // change size each time someone comes back to work; unless it no longer fits.
-    // The bin's corner goes first when there's no room; then the extra stations, and the
-    // manager's room last.
-    const fits = (l) => l.waitX + l.waitMin + l.annexW <= Math.ceil(W / 2);
+    // What goes when there's no room, one after the other, is in squeeze.js.
     const goals = this.goalsNow(now);
-    let binW, lay;
-    for (const manager of goals ? [true, false] : [false]) {
-      binW = BIN_W;
-      lay = this.layout(rooms, seatCount, machines, this.keptStations ?? 0, binW, manager);
-      if (!fits(lay)) { binW = 0; lay = this.layout(rooms, seatCount, machines, this.keptStations ?? 0, 0, manager); }
-      if (!fits(lay) && (this.keptStations ?? 0) > 0) lay = this.layout(rooms, seatCount, machines, 0, 0, manager);
-      if (fits(lay)) break;
+    const ladder = levels(Boolean(goals)), widthOf = (l) => l.waitX + l.waitMin + l.annexW;
+    // Whoever is in the waiting room has no need of their desk: it may go in a drawer.
+    const idle = (a) => a.status === "idle" && !this.trip[a.address] && !troubles.stays(a, now)
+      && (this.spot[a.address] === "couch" || (!this.spot[a.address] && !this.started));
+    const lays = ladder.map((l) => this.layout({ rooms, seats: seatCount, machines, free, goals, idle }, l));
+    const walking = Object.keys(this.trip).length > 0;
+    this.level = this.fitting.choose(lays.map(widthOf), Math.ceil(W / 2), SLOT + 2, walking, now);
+    const calm = this.fitting.due(now);
+    if (calm !== null && !(this.calmAt > now)) {
+      this.calmAt = now + calm + 20;
+      cx.timer.after(calm + 20, (cx) => cx.notify());
     }
-    let needU = lay.waitX + lay.waitMin + lay.annexW;
-    this.keptStations = lay.stations.length;
+    const level = ladder[this.level], lay = lays[this.level], binW = level.bin ? BIN_W : 0;
+    let needU = widthOf(lay);
+    this.keptStations = level.bunks ? 0 : lay.stations.length;
     this.S = needU * 3 <= W && SCENE_H * 3 <= H ? 3 : 2;
     const S = this.S;
     this.ox = 0;
     this.oy = Math.max(0, H - SCENE_H * S) + TOP_BAND * S;
     const widthU = Math.max(needU, Math.ceil(W / S));
+    // The whole strip, and how far it is scrolled, in px: only when it's longer than the window.
+    const total = needU * S > W ? needU * S : W;
+    this.scrollX = Math.max(0, Math.min(total - W, this.scrollX));
     // Width to spare: the waiting room takes a little; the rest, if it's enough,
     // is a garden between a brick wall of ours and the other machines'.
     const slack = widthU - needU;
@@ -1299,12 +1330,12 @@ export default class OfficeRooms extends View {
     // GARDEN_KEEP, as many as fit at least GARDEN_MIN each, from the first gap on.
     const rest = slack - Math.min(slack, WAIT_EXTRA);
     let between = 0, betweenW = 0;
-    for (let k = lay.buildings.length - 1; k >= 1; k--) {
+    for (let k = this.level >= SQUEEZED ? 0 : lay.buildings.length - 1; k >= 1; k--) {
       const share = Math.floor((rest - WALL_W - GARDEN_KEEP - k * WALL_W) / k);
       if (share >= GARDEN_MIN) { between = k; betweenW = Math.min(GARDEN_BETWEEN_MAX, share); break; }
     }
     let gardenW = rest - WALL_W - between * (WALL_W + betweenW);
-    if (gardenW < GARDEN_MIN) gardenW = 0;
+    if (gardenW < GARDEN_MIN || this.level >= SQUEEZED) gardenW = 0;
     const waitW = lay.waitMin + (gardenW ? Math.min(slack, WAIT_EXTRA) : slack);
     const gardenX = lay.waitX + waitW + (gardenW ? WALL_W : 0);
     const annexX = gardenX + gardenW;
@@ -1339,10 +1370,13 @@ export default class OfficeRooms extends View {
     for (const r of allRooms) {
       r.slots = slotsOf(r, r.x);
       r.agents.forEach((a, i) => { deskOf[a.address] = { cx: r.slots[i].cx, room: r, index: i, slot: r.slots[i] }; });
+      // Those in a cabinet: where it stands is where they set off from, should it come to that.
+      r.cabinetX = r.x + ROOM_PAD / 2 + desksWidth(r);
+      r.filed?.forEach((a, i) => { deskOf[a.address] = { cx: r.cabinetX + Math.floor(i / DRAWERS) * CABINET_W + 9, room: r, filed: true }; });
     }
     // What is left of everyone's quota, by address; `since`: the tick at which it started over.
     const quota = {};
-    for (const r of allRooms) for (const a of r.agents) {
+    for (const r of allRooms) for (const a of [...r.agents, ...(r.filed ?? [])]) {
       const q = quotaOf(a, r.space.machine, now);
       if (!q) continue;
       const owner = Number.isFinite(a.quota) ? a.address : ownerOf(a, modelOf(a));
@@ -1353,6 +1387,12 @@ export default class OfficeRooms extends View {
     // Slot i: its station and where its person is.
     const slotOf = (i) => {
       const st = lay.stations.find((t) => i >= t.first && i < t.first + t.count) ?? lay.stations[0];
+      if (!st) return { st: { kind: "none", x: lay.waitX }, x: lay.waitX + 10, y: STAND_Y }; // short of room, with nobody on a break
+      // In bunks from the lowest up. `bed`: the inside of theirs.
+      if (st.kind === "bunks") {
+        const bed = { x: st.x + 3, y: 49 - BUNK_H * (Math.max(0, Math.min(i - st.first, st.count - 1)) + 1) + 1, w: 28, h: 12 };
+        return { st, x: bed.x + 1, y: bed.y - 5, bed };
+      }
       const def = STATIONS[st.kind];
       const y = st.kind === "pod" ? POD_TOP + POD_WINDOW[1] - 7 : def.y;
       return { st, x: st.x + def.slots[Math.min(i - st.first, def.slots.length - 1)], y };
@@ -1368,12 +1408,14 @@ export default class OfficeRooms extends View {
     // Each office's door, where people come in and go out.
     const doorOf = (machine) => {
       const b = machine ? lay.buildings.find((x) => x.name === machine) : null;
+      // Without a hall they come along the corridor: from behind the brick wall, or the edge.
+      if (b ? !b.hasHall : !lay.lobbyW) return { x: b ? b.hall - PERSON[0] : -PERSON[0], y: CORRIDOR_Y };
       return { x: (b ? b.hall : lay.lobbyX) + LOBBY_W / 2 - PERSON[0] / 2, y: SEAT_Y + 2 };
     };
     const doorFor = (a) => doorOf(deskOf[a.address]?.room.space.machine);
     this.desks = Object.fromEntries(Object.entries(deskOf).map(([k, d]) => [k, { x: deskAt(k).x, door: doorOf(d.room.space.machine) }])); // for the courier
     // Who works in the same folder as someone else, with changes there not committed.
-    const shares = sharing(list.filter((a) => deskOf[a.address]), (a) => {
+    const shares = sharing(list.filter((a) => deskOf[a.address] && !deskOf[a.address].filed), (a) => {
       const r = repo(a), g = r && this.stateOf(r);
       return g ? { key: this.checkouts[r.key] ?? r.key, changes: g.changes + g.conflicts, files: g.files } : null; // a core from before has no files
     });
@@ -1510,11 +1552,12 @@ export default class OfficeRooms extends View {
     for (const r of allRooms) {
       reveal(`room-${r.space.id}`, r.x, blockTop, r.w + DIVIDER, ROOM_FLOOR - blockTop);
       r.agents.forEach((a) => { const sl = deskOf[a.address].slot; reveal(`desk-${a.address}`, sl.x0, 19, sl.w, ROOM_FLOOR - 19); });
+      cabinets(r.filed?.length ?? 0).forEach((_, k) => reveal(`cabinet-${r.space.id}-${k}`, r.cabinetX + k * CABINET_W, 12, CABINET_W, ROOM_FLOOR - 12));
       const n = racksOf(r);
       r.terms.slice(0, n).forEach((t, k) => reveal(`rack-${t.address}`, r.x + r.w - 6 - RACK_W * (n - k), 47 - SIZE.rack[1] - 1, RACK_W, ROOM_FLOOR - 46 + SIZE.rack[1]));
     }
     if (lay.managerX !== null) reveal("manager", lay.managerX, blockTop, MANAGER_W + DIVIDER, ROOM_FLOOR - blockTop);
-    lay.stations.forEach((st, i) => reveal(`station-${i}-${st.kind}`, st.x, 8, STATIONS[st.kind].w + 4, ROOM_FLOOR - 8));
+    lay.stations.forEach((st, i) => reveal(`station-${i}-${st.kind}`, st.x, st.kind === "bunks" ? 0 : 8, st.w + 4, ROOM_FLOOR - (st.kind === "bunks" ? 0 : 8)));
     if (binW) reveal("bin", 0, 30, binW - DIVIDER, ROOM_FLOOR - 30);
     for (const k of [...this.revealed]) if (!drawn.has(k)) this.revealed.delete(k);
 
@@ -1542,10 +1585,10 @@ export default class OfficeRooms extends View {
     // row and a pattern before the free rooms' door.
     const ourEnd = lay.waitX + waitW;
     if (deco.floor) back.push(tiles(deco.floor, 0, ROOM_FLOOR, ourEnd, SIZE[deco.floor][1]));
-    if (deco.rangoli) back.push(this.img("f-rangoli", lay.lobbyX + LOBBY_W / 2 - 20, 51));
+    if (deco.rangoli && lay.lobbyW) back.push(this.img("f-rangoli", lay.lobbyX + LOBBY_W / 2 - 20, 51));
     if (deco.diyas) {
       for (let x = 4; x + 9 < ourEnd; x += 20) {
-        if (deco.rangoli && x + 9 > lay.lobbyX && x < lay.lobbyX + LOBBY_W) continue;
+        if (deco.rangoli && lay.lobbyW && x + 9 > lay.lobbyX && x < lay.lobbyX + LOBBY_W) continue;
         back.push(this.img("f-diya", x, 64 - SIZE["f-diya"][1]));
         if (lit) glows.push(this.img("f-glow", x - 8, 47));
       }
@@ -1837,6 +1880,17 @@ export default class OfficeRooms extends View {
         }
         paperwork(a, d.cx, here);
       });
+      // The desks of those on a break, when it's short of room: a drawer each, with their photo.
+      cabinets(r.filed.length).forEach((n, k) => {
+        const name = `cabinet-${n}`, [w, h] = SIZE[name], x = r.cabinetX + k * CABINET_W;
+        desks.push(this.img(name, x, 49 - h));
+        r.filed.slice(k * DRAWERS, k * DRAWERS + n).forEach((a, i) => {
+          const face = partOf(`${look[a.address]}-idle`), y = 49 - h + 2 + i * 8;
+          desks.push(this.box(x + 1, y, w - 2, 8).id(`drawer-${a.address}`).cursor_pointer()
+            .tooltip(`${a.space_name} · ${a.title || a.app || "agent"} · on a break`).on_click(() => openTab(a))
+            .when(Boolean(face), (el) => el.child(this.cut({ ...face, x: face.x + 9, y: face.y + 6 }, div().absolute().left(2 * S).top(S).w(8 * S).h(5 * S)))));
+        });
+      });
       desks.push(...racks(r));
     }
 
@@ -1866,7 +1920,7 @@ export default class OfficeRooms extends View {
       if (!open) return;
       // The key rack: in screen px so the names stay readable; it grows up the wall.
       const rackW = 220;
-      const rackLeft = Math.max(4, Math.min((hallU + LOBBY_W) * S + 4, W - rackW - 4));
+      const rackLeft = this.scrollX + Math.max(4, Math.min((hallU + LOBBY_W) * S + 4 - this.scrollX, W - rackW - 4));
       const rackBottom = this.oy + (WALL_H - 2) * S;
       const rackH = Math.min(rackBottom - 4, 34 + Math.ceil(freeList.length / 2) * 22);
       // In the last office it has no room beside the door and covers it: a click that
@@ -1948,16 +2002,19 @@ export default class OfficeRooms extends View {
     // This office's hall, between its rooms and the waiting room: the free rooms'
     // door under a sign with how many there are. At New Year it shows the new year, and
     // how many small below it.
-    wall(lay.lobbyX, LOBBY_W, "#f3ead8", "#e2d4b8", "#a08a6a");
-    divider(lay.lobbyX + LOBBY_W);
+    if (lay.lobbyW) {
+      wall(lay.lobbyX, lay.lobbyW, "#f3ead8", "#e2d4b8", "#a08a6a");
+      divider(lay.lobbyX + lay.lobbyW);
+    }
     const freeRooms = free.length === 1 ? "FREE ROOM" : "FREE ROOMS";
     const newYear = deco.id === "new-year" ? this.day.year : null;
-    door("local", lay.lobbyX, free,
+    if (lay.lobbyW) door("local", lay.lobbyX, free,
       newYear ? board(String(newYear), div().child(`${free.length} ${freeRooms}`))
         : board(String(free.length).padStart(2, "0"), div().child(freeRooms)),
       free.length ? `Free rooms: ${free.map((f) => f.name).join(", ")}` : "Every space has agents");
 
     // The manager's room. The whiteboard and the cat's bed, which are there too, are below.
+    let home = lay.standX === null ? null : { x: lay.standX, y: STAND_Y }; // beside the door, without a room
     if (lay.managerX !== null) {
       const x = lay.managerX, deskX = x + MANAGER_DESK_X, midX = deskX + SIZE["manager-desk"][0] / 2;
       wall(x, MANAGER_W, "#d5e1f2", "#c0cee3", "#7c8aa8");
@@ -1968,11 +2025,12 @@ export default class OfficeRooms extends View {
       chairs.push(this.img("manager-chair", midX - SIZE["manager-chair"][0] / 2, 19));
       desks.push(this.img("manager-desk", deskX, 50 - SIZE["manager-desk"][1]));
       over.push(plate(deskX + 1, 38, "manager", "#4f7fc0", null, null));
-
+      home = { x: midX - PERSON[0] / 2, y: SEAT_Y };
+    }
+    if (home) {
       // Where he is, and where he should be.
       const m = (this.manager ??= { place: null, trip: null, pos: null });
       const roomOf = new Map(lay.placed.map((r) => [r.space.name, r]).reverse()); // the first of a name
-      const home = { x: midX - PERSON[0] / 2, y: SEAT_Y };
       // Before a room, at its end, where he covers the least of its desks.
       const placeAt = (id) => {
         const r = id === null ? null : lay.placed.find((r) => r.space.id === id);
@@ -1992,7 +2050,7 @@ export default class OfficeRooms extends View {
         cx.timer.after(0, (cx) => this.sendManager(want, here, placeAt(want), cx));
       }
       m.pos = m.trip?.target ?? here;
-      const pose = m.trip ? "walk" : managerPose(duty.does, goals, goals.checking), [w, h] = SIZE["manager-idle"], [signW, signH] = SIZE["done-sign"];
+      const pose = m.trip ? "walk" : managerPose(duty.does, goals, goals.checking, lay.managerX !== null), [w, h] = SIZE["manager-idle"], [signW, signH] = SIZE["done-sign"];
       const openGoals = () => { const id = closedPanel(layoutTree()); if (id) run("layout.toggle", { id }); };
       // At his desk he's behind it.
       (m.trip || m.place !== null ? walkers : seated).push(div().id("manager").absolute().left(this.ox + m.pos.x * S).top(this.oy + m.pos.y * S).w(w * S).h(h * S)
@@ -2011,9 +2069,11 @@ export default class OfficeRooms extends View {
       back.push(tiles("brick", b.x, sceneTop, WALL_W, blockU + 2).border_l_1().border_r_1().border_color(OUTLINE));
       // The hall and the rooms share the style's floor.
       back.push(tiles(st.floor, b.hall, WALL_H, b.end - b.hall, ROOM_FLOOR - WALL_H));
-      wall(b.hall, LOBBY_W, st.hall, mix(st.hall, "#000000", 0.08), st.trim);
-      divider(b.hall + LOBBY_W);
-      door(`m-${b.name}`, b.hall, b.offline ? [] : b.free,
+      if (b.hasHall) {
+        wall(b.hall, LOBBY_W, st.hall, mix(st.hall, "#000000", 0.08), st.trim);
+        divider(b.hall + LOBBY_W);
+      }
+      if (b.hasHall) door(`m-${b.name}`, b.hall, b.offline ? [] : b.free,
         b.offline ? board("--", div().child("OFFLINE"))
           : board(String(b.free.length).padStart(2, "0"), div().child(b.free.length === 1 ? "FREE ROOM" : "FREE ROOMS")),
         b.offline ? `${b.name} can't be reached` : `${b.name}: ${b.free.length} free room${b.free.length === 1 ? "" : "s"}`);
@@ -2038,8 +2098,9 @@ export default class OfficeRooms extends View {
         .text_size(textSize + 2).font_bold().text_color("#fff3d6").whitespace_nowrap()
         .tooltip(`Agents at work on ${b.name}`).child(b.name));
       if (!b.rooms.length) {
+        if (!b.closed) continue; // only the hall, when it's short of room
         // Nobody's at work there: the lights are off.
-        const x = b.hall + LOBBY_W + DIVIDER;
+        const x = b.hall + (b.hasHall ? LOBBY_W + DIVIDER : 0);
         wall(x, CLOSED_W, st.wall("#8a90a0"), st.wain("#8a90a0"), st.trim);
         divider(x + CLOSED_W);
         // An empty desk, the chair pushed in, the screen off.
@@ -2322,7 +2383,13 @@ export default class OfficeRooms extends View {
     // The whiteboard: what was finished and committed today, and how long agents waited for you.
     // On the wall, behind the people and decorations, and as dark as the room with the lights off.
     const boardX = (lay.managerX ?? lay.waitX) + BOARD_X;
-    const lampX = lay.waitX + Math.max(lay.managerX === null ? LAMP_FROM : 0, Math.min(waitW / 2, 60));
+    // Its plate at the far end, by the plant, clear of the stations and the Zs; above the bunks
+    // when they reach it, and the lamp then hangs before it.
+    const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
+    const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
+    const overBunks = lay.stations.some((st) => st.kind === "bunks" && st.count > 2 && st.x + st.w > waitPlateX - 2);
+    const lampX = lay.waitX + (lay.managerX === null ? Math.max(LAMP_FROM, Math.min(waitW / 2, 60))
+      : Math.max(8, Math.min(waitW / 2, 60, overBunks ? waitPlateX - lay.waitX - 12 : Infinity)));
     const waitingNow = list.filter((a) => a.status === "blocked" && (!a.address.startsWith("demo/") || a.waited)).map((a) => ({ space: a.space, since: now - waits.waited(a, now) }));
     const made = demo().today;
     const sums = made ? { done: made.done ?? 0, commits: made.commits ?? 0, waited: (made.waited ?? 0) * 60000, spaces: [] } : totals(record(shared(TODAY), now), waitingNow, now);
@@ -2355,10 +2422,7 @@ export default class OfficeRooms extends View {
         entry("done", String(sums.done), goals?.done), entry("commits", String(sums.commits)), entry("waited", short(sums.waited)),
       ])));
     // A ceiling lamp every 80 or so along it.
-    for (let x = lampX; x < lay.waitX + waitW - 24; x += 80) lamps.push({ x, off: waitOff });
-    // Its plate at the far end, by the plant, clear of the stations and the Zs.
-    const waitPlateU = Math.ceil(("waiting room".length * textSize * 0.6 + 5 * S + 4) / S);
-    const waitPlateX = Math.max(lay.waitX + 4, lay.waitX + waitW - 6 - waitPlateU);
+    for (let x = lampX; x < (overBunks ? waitPlateX - 8 : lay.waitX + waitW - 24); x += 80) lamps.push({ x, off: waitOff });
     const waitPicX = lampX + 18;
     back.push(whiteboard); // first, so that what decorates the room hangs before it
     // The day's garland, or what else hangs here; then the usual pictures are down.
@@ -2380,10 +2444,10 @@ export default class OfficeRooms extends View {
       }
       hangX += w + 5;
     }
-    if (!hung && waitPicX + 24 < waitPlateX) back.push(this.img(PICTURES[picN++ % PICTURES.length], waitPicX, -TOP_BAND + 1));
+    if (!hung && !level.bunks && waitPicX + 24 < waitPlateX) back.push(this.img(PICTURES[picN++ % PICTURES.length], waitPicX, -TOP_BAND + 1));
     // A few windows along it, short of the plate, and on the wall above, now a
     // picture, now something else.
-    for (let x = lay.waitX + 30, k = 0; x + 22 < lay.waitX + waitW - 80; x += 160, k++) {
+    for (let x = lay.waitX + 30, k = 0; !level.bunks && x + 22 < lay.waitX + waitW - 80; x += 160, k++) {
       if (k > 0) back.push(this.img(windowPic, x, 6));
       const above = x + 80;
       if (!hung && Math.abs(above - lampX) > 40 && above + 24 < lay.waitX + waitW - 80) {
@@ -2391,7 +2455,7 @@ export default class OfficeRooms extends View {
         back.push(this.img(name, above, -TOP_BAND + 1));
       }
     }
-    over.push(plate(waitPlateX, 40, "waiting room", "#8fb39a"));
+    over.push(plate(waitPlateX, 40, "waiting room", "#8fb39a", null, null, overBunks ? -TOP_BAND + 2 : 3));
     for (const st of lay.stations) {
       if (st.kind === "sofa") {
         couchBack.push(this.img("couch", st.x, COUCH_TOP));
@@ -2403,6 +2467,8 @@ export default class OfficeRooms extends View {
       } else if (st.kind === "pod") {
         couchBack.push(this.img("pod", st.x + 3, POD_TOP));
         couchFront.push(this.img("pod-glass", st.x + 3, POD_TOP));
+      } else if (st.kind === "bunks") {
+        couchBack.push(this.img(`bunks-${st.count}`, st.x, 49 - SIZE[`bunks-${st.count}`][1]));
       } else if (st.kind === "games") {
         // The TV is on while someone plays.
         const playing = Object.entries(this.seat).some(([addr, i]) => this.spot[addr] === "couch" && !this.trip[addr]
@@ -2434,7 +2500,7 @@ export default class OfficeRooms extends View {
     back.push(this.img(endPot, lay.waitX + waitW - 6 - SIZE[endPot][0], 48 - SIZE[endPot][1]));
     // Between the last station and the pot, what the day puts there: a tree, a table.
     const lastStation = lay.stations.at(-1);
-    const cornerX = lastStation.x + STATIONS[lastStation.kind].w + 3;
+    const cornerX = lastStation ? lastStation.x + lastStation.w + 3 : lay.waitX + (lay.managerX === null ? BUNKS_AT.under : 6);
     const corner = fit(deco.corner, SIZE, cornerX, lay.waitX + waitW - 8 - SIZE[endPot][0]);
     for (const c of corner) {
       const l = light(c.name, { dark, wet: false }); // it's dry in here
@@ -2539,7 +2605,18 @@ export default class OfficeRooms extends View {
       } else if (this.spot[a.address] === "couch") {
         const slot = slotOf(this.seat[a.address] ?? 0);
         const at = { x: slot.x, y: slot.y };
-        const kind = slot.st.kind;        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch" : kind === "games" ? "play"
+        const kind = slot.st.kind;
+        const room = deskOf[a.address].room;
+        if (kind === "bunks") {
+          // In a bunk, under a blanket in their space's color and with its name (gray after an error).
+          const { x, y, w, h } = slot.bed;
+          onCouch.push(this.box(x, y, w, h).overflow_hidden().child(person(a, `${who}-sleep`, { x: at.x - x, y: at.y - y }, 1, true)));
+          couchFront.push(this.box(x, y + h - BLANKET_H, w, BLANKET_H).id(`blanket-${a.address}`).flex().items_center().px(2 * S)
+            .bg(wet ? "#7a8090" : room.color).cursor_pointer().tooltip(tip).on_click(() => openTab(a))
+            .child(div().text_size(Math.max(8, textSize - 2)).line_height(`${BLANKET_H * S}px`).text_color("#ffffff").whitespace_nowrap().truncate().child(room.space.name)));
+          continue;
+        }
+        const doing = kind === "coffee" ? "sip" : kind === "snack" ? "munch" : kind === "games" ? "play"
           : kind === "sofa" && onSofa[slot.st.x] > 1 ? "chat" : "sleep";
         if (kind === "pod") {
           // In the pod only the face shows, through its window.
@@ -2552,7 +2629,6 @@ export default class OfficeRooms extends View {
           onCouch.push(person(a, `${who}-${doing}`, at, 1));
           if (doing === "sleep" && !wet) couchFront.push(zs(at.x + 14, 0));
         }
-        const room = deskOf[a.address].room;
         over.push(this.box(at.x + 1, 48, SEAT_W - 1, 5).flex().items_center().child(
           div().max_w((SEAT_W - 1) * S).px(1.5 * S).rounded(2 * S).bg(room.color).border_1().border_color(OUTLINE)
             .text_size(Math.max(9, textSize - 2)).text_color("#ffffff").whitespace_nowrap().truncate()
@@ -2612,16 +2688,42 @@ export default class OfficeRooms extends View {
     };
     // Ours: the waiting room only has its lights off after dark. The manager's are on, as he's in.
     const ends = lay.waitX + waitW;
-    if (!lay.placed.length && lay.managerX === null) dim(0, ends, waitOff ? lay.waitX : ends);
+    const his = lay.managerX ?? lay.standX;
+    if (!lay.placed.length && his === null) dim(0, ends, waitOff ? lay.waitX : ends);
     else if (!lay.placed.length) {
-      dim(0, lay.waitX, lay.managerX);
+      dim(0, lay.waitX, his);
       dim(lay.waitX, ends, waitOff ? lay.waitX : ends);
     }
-    for (const b of lay.buildings) if (!b.rooms.length) dim(b.hall, b.end, b.offline ? b.hall : b.hall + LOBBY_W + DIVIDER);
+    for (const b of lay.buildings) if (!b.rooms.length) dim(b.hall, b.end, b.offline || !b.hasHall ? b.hall : Math.min(b.end, b.hall + LOBBY_W + DIVIDER));
+
+    // Longer than the window all the same: it scrolls, and a sign at each edge says what is out of
+    // sight there. It doesn't scroll by itself, not even to who waits.
+    const places = [...lay.placed.map((r) => ({ name: r.space.name, x0: r.x * S, x1: (r.x + r.w) * S })), { name: "the waiting room", x0: lay.waitX * S, x1: (lay.waitX + waitW) * S },
+      ...lay.buildings.map((b) => ({ name: b.name, x0: b.x * S, x1: b.end * S }))];
+    const waiters = list.filter((a) => deskOf[a.address] && !deskOf[a.address].filed).map((a) => ({ x: deskOf[a.address].cx * S, status: a.status }));
+    // Too long only while someone walks: no sign for those seconds.
+    if (!walking) this.long = total > W;
+    const hidden = this.long ? edges(places, waiters, this.scrollX, this.scrollX + W, total) : {};
+    const edgeSign = (side, right) => div().id(`edge-${right ? "right" : "left"}`).absolute().top(this.oy + (ROOM_FLOOR + 3) * S).h(9 * S).max_w(W / 2)
+      .when(right, (el) => el.right(4)).when(!right, (el) => el.left(4))
+      .flex().items_center().px(3 * S).rounded(S).border_1().border_color(OUTLINE).cursor_pointer()
+      .bg(side.waiting ? "#d8483e" : "#7a5a3c").text_size(textSize + 1).font_semibold().text_color("#fff3d6").whitespace_nowrap()
+      .when(Boolean(side.tip), (el) => el.tooltip(side.tip))
+      .on_click((_e, cx) => { this.scrollX = scrollTo(side.at, W, total); this.glide = true; cx.notify(); })
+      .child(right ? `${side.text} →`.trim() : `← ${side.text}`.trim());
 
     this.started = true;
     return div().id("office-hours").size_full().relative().overflow_hidden().bg("#ece6da")
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...cats, ...dims, ...over, ...walkers, ...top]);
+      .on_scroll_wheel((e, cx) => {
+        const to = Math.max(0, Math.min(total - W, this.scrollX + turned(e.delta)));
+        if (to === this.scrollX) return;
+        this.scrollX = to;
+        this.glide = false;
+        cx.notify();
+      })
+      .children([div().id("office-strip").absolute().left(-this.scrollX).top(0).w(total).h_full()
+        .transition("left", { duration: this.glide ? 350 : 1, easing: "ease-out" }).children([warm, ...back, ...chairs, ...seated, ...desks, ...couchBack, ...onCouch, ...couchFront, ...veils, ...shade, ...glows, ...cats, ...dims, ...over, ...walkers, ...top]),
+      ...(hidden.left ? [edgeSign(hidden.left, false)] : []), ...(hidden.right ? [edgeSign(hidden.right, true)] : [])]);
   }
 }
